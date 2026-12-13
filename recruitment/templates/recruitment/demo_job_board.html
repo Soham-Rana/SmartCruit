@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Demo External Job Board (Scraper Target)</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 900px; margin: 40px auto; padding: 0 20px; background: #f8fafc; color: #0f172a; }
+    .scrape-job-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+    .job-title { margin: 0 0 6px; color: #1d4ed8; }
+    .company-name { font-weight: bold; }
+    .job-category { display: inline-block; background: #e0e7ff; color: #3730a3; padding: 3px 10px; border-radius: 99px; font-size: 13px; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Public Demo Job Board (Live Scraping Target)</h1>
+  <p>Copy this page's URL into the RecruitFlow Admin Scraper to extract all listings below.</p>
+  {% for job in demo_listings %}
+  <article class="scrape-job-card">
+    <span class="job-category">{{ job.category }}</span>
+    <h2 class="job-title">{{ job.title }}</h2>
+    <p class="company-name">{{ job.company }}</p>
+    <p class="job-desc">{{ job.desc }}</p>
+    <p><strong>Qualifications:</strong> <span class="job-qual">{{ job.qual }}</span></p>
+    <p><strong>Deadline:</strong> <span class="job-deadline">{{ job.deadline }}</span></p>
+  </article>
+  {% endfor %}
+</body>
+</html>

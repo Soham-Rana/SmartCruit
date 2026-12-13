@@ -1,0 +1,50 @@
+{% extends 'recruitment/base.html' %}
+{% block content %}
+<div class="container" style="max-width:480px; padding-top:56px;">
+  <div class="card" data-reveal="scale" data-tabs>
+    <h2 style="margin-bottom:6px;">Welcome Back</h2>
+    <p style="color:var(--text-muted); font-size:0.9rem; margin-bottom:20px;">Sign in to access your role-protected portal.</p>
+
+    <div class="tabs" style="width:100%; display:grid; grid-template-columns:1fr 1fr;">
+      <button type="button" class="tab-btn active" data-target="clientLogin">Applicant Login</button>
+      <button type="button" class="tab-btn" data-target="adminLogin">Admin Login</button>
+    </div>
+
+    <div id="clientLogin" class="tab-panel active">
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="login_role" value="client" />
+        <div class="form-group">
+          <label class="form-label">Applicant Email</label>
+          <input type="email" name="email" class="form-control" placeholder="you@example.com" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input type="password" name="password" class="form-control" placeholder="••••••••" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Enter Client Portal →</button>
+      </form>
+    </div>
+
+    <div id="adminLogin" class="tab-panel">
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="login_role" value="admin" />
+        <div class="form-group">
+          <label class="form-label">Admin Email or Username</label>
+          <input type="text" name="email" class="form-control" placeholder="admin" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Admin Password</label>
+          <input type="password" name="password" class="form-control" placeholder="••••••••" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Enter Admin Portal →</button>
+      </form>
+    </div>
+
+    <p style="text-align:center; margin-top:18px; font-size:0.88rem; color:var(--text-muted);">
+      New applicant? <a href="{% url 'register' %}" style="color:var(--primary); font-weight:600;">Create an account</a>
+    </p>
+  </div>
+</div>
+{% endblock %}

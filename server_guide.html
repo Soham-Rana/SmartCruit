@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RecruitFlow — How to Start &amp; Stop the Django Server</title>
+  <style>
+    :root {
+      --bg: #f6f8fc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --accent: #7c3aed;
+      --success: #10b981;
+      --danger: #ef4444;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --card: #111827;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #1f2937;
+      --primary: #3b82f6;
+      --accent: #a78bfa;
+      --code-bg: #020617;
+      --code-text: #f1f5f9;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 32px 18px 64px;
+      transition: background 0.3s ease, color 0.3s ease;
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 28px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      margin-bottom: 8px;
+    }
+
+    .badge-green { background: rgba(16, 185, 129, 0.15); color: var(--success); }
+    .badge-red   { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
+    .badge-blue  { background: rgba(37, 99, 235, 0.15); color: var(--primary); }
+
+    h1 { font-size: 1.9rem; letter-spacing: -0.02em; }
+    h2 { font-size: 1.35rem; margin-bottom: 14px; display: flex; align-items: center; gap: 10px; }
+    h3 { font-size: 1rem; margin-bottom: 6px; }
+    p  { color: var(--muted); font-size: 0.95rem; }
+
+    .theme-btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 26px;
+      margin-bottom: 24px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.04);
+    }
+
+    .step {
+      display: flex;
+      gap: 16px;
+      padding: 16px 0;
+      border-bottom: 1px dashed var(--border);
+    }
+
+    .step:last-child { border-bottom: none; padding-bottom: 0; }
+
+    .step-num {
+      flex-shrink: 0;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      color: #fff;
+      font-size: 0.9rem;
+    }
+
+    .num-start { background: linear-gradient(135deg, var(--primary), var(--accent)); }
+    .num-stop  { background: var(--danger); }
+
+    .step-body { flex: 1; }
+
+    .cmd-box {
+      margin-top: 10px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 0.9rem;
+      overflow-x: auto;
+    }
+
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      border: none;
+      padding: 5px 11px;
+      border-radius: 7px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .copy-btn:hover { background: var(--primary); }
+
+    kbd {
+      display: inline-block;
+      padding: 2px 7px;
+      font-size: 0.85rem;
+      font-family: Consolas, monospace;
+      font-weight: 700;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-bottom-width: 3px;
+      border-radius: 6px;
+    }
+
+    .note {
+      margin-top: 10px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      background: rgba(37, 99, 235, 0.08);
+      border-left: 4px solid var(--primary);
+      font-size: 0.88rem;
+      color: var(--text);
+    }
+
+    .trouble-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 16px;
+      margin-top: 12px;
+    }
+
+    .trouble-item {
+      padding: 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    a.live-link {
+      color: var(--primary);
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    a.live-link:hover { text-decoration: underline; }
+
+    footer {
+      text-align: center;
+      margin-top: 28px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <span class="badge badge-blue">Quick Reference Guide</span>
+        <h1>Starting &amp; Stopping Your Django Server</h1>
+        <p>Project Folder: <strong>Final_Year_Project</strong> (RecruitFlow)</p>
+      </div>
+      <button class="theme-btn" id="themeBtn">🌙 Dark Mode</button>
+    </header>
+
+    <!-- SECTION 1: START THE SERVER -->
+    <section class="card">
+      <span class="badge badge-green">PART 1 — START</span>
+      <h2>🚀 How to Start the Server</h2>
+
+      <div class="step">
+        <div class="step-num num-start">1</div>
+        <div class="step-body">
+          <h3>Open Your Project in VS Code</h3>
+          <p>Open <strong>VS Code</strong>, then go to <strong>File → Open Folder</strong> and select your <code>Final_Year_Project</code> folder (the one containing <code>manage.py</code>).</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num num-start">2</div>
+        <div class="step-body">
+          <h3>Open the Terminal</h3>
+          <p>Press <kbd>Ctrl</kbd> + <kbd>~</kbd> (or click <strong>Terminal → New Terminal</strong> in the top menu).</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num num-start">3</div>
+        <div class="step-body">
+          <h3>Activate Your Virtual Environment (<code>venv</code>)</h3>
+          <p>Choose the command matching the terminal you opened:</p>
+
+          <p style="margin-top:8px;"><strong>In Git Bash (MINGW64):</strong></p>
+          <div class="cmd-box">
+            <code>source venv/bin/activate</code>
+            <button class="copy-btn" onclick="copyCmd(this, 'source venv/bin/activate')">Copy</button>
+          </div>
+          <div class="cmd-box">
+            <code>source venv/Scripts/activate</code>
+            <button class="copy-btn" onclick="copyCmd(this, 'source venv/Scripts/activate')">Copy</button>
+          </div>
+
+          <p style="margin-top:10px;"><strong>In Windows Command Prompt (CMD):</strong></p>
+          <div class="cmd-box">
+            <code>venv\Scripts\activate</code>
+            <button class="copy-btn" onclick="copyCmd(this, 'venv\\Scripts\\activate')">Copy</button>
+          </div>
+
+          <div class="note">
+            <strong>How to know it worked:</strong> You will see <strong><code>(venv)</code></strong> at the beginning of your terminal prompt.
+          </div>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num num-start">4</div>
+        <div class="step-body">
+          <h3>Run the Django Development Server</h3>
+          <div class="cmd-box">
+            <code>python manage.py runserver</code>
+            <button class="copy-btn" onclick="copyCmd(this, 'python manage.py runserver')">Copy</button>
+          </div>
+          <p style="margin-top:8px;">Wait until you see: <code>Starting development server at http://127.0.0.1:8000/</code></p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num num-start">5</div>
+        <div class="step-body">
+          <h3>Open Your Website</h3>
+          <p>Leave the terminal running in the background and open your browser to:</p>
+          <p style="margin-top:6px;">
+            👉 <a class="live-link" href="http://127.0.0.1:8000/" target="_blank">http://127.0.0.1:8000/</a>
+          </p>
+          <div class="note">
+            <strong>Auto-Reload:</strong> Whenever you edit and save HTML, CSS, JS, or Python files, the server reloads automatically — just refresh your browser (<kbd>F5</kbd>).
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: STOP THE SERVER -->
+    <section class="card">
+      <span class="badge badge-red">PART 2 — STOP</span>
+      <h2>🛑 How to Stop the Server</h2>
+
+      <div class="step">
+        <div class="step-num num-stop">1</div>
+        <div class="step-body">
+          <h3>Click Inside the Running Terminal</h3>
+          <p>Click anywhere inside the terminal panel in VS Code where the server logs are printing.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num num-stop">2</div>
+        <div class="step-body">
+          <h3>Press <kbd>Ctrl</kbd> + <kbd>C</kbd></h3>
+          <p>Even though Windows displays <code>Quit the server with CTRL-BREAK</code>, pressing <kbd>Ctrl</kbd> + <kbd>C</kbd> stops the server cleanly on all laptops. If it doesn't stop immediately, press <kbd>Ctrl</kbd> + <kbd>C</kbd> a second time.</p>
+          <div class="note">
+            <strong>How to know it stopped:</strong> Your normal terminal prompt (<code>$</code> or <code>&gt;</code>) returns and you can type commands again.
+          </div>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num num-stop">3</div>
+        <div class="step-body">
+          <h3>Deactivate Virtual Environment (Optional)</h3>
+          <p>If you want to exit <code>(venv)</code> before closing the terminal, run:</p>
+          <div class="cmd-box">
+            <code>deactivate</code>
+            <button class="copy-btn" onclick="copyCmd(this, 'deactivate')">Copy</button>
+          </div>
+          <p style="margin-top:8px;">You can now safely close VS Code.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: QUICK TROUBLESHOOTING -->
+    <section class="card">
+      <span class="badge badge-blue">PART 3 — QUICK FIXES</span>
+      <h2>🔧 Common Issues &amp; Useful Commands</h2>
+
+      <div class="trouble-grid">
+        <div class="trouble-item">
+          <h3>"No module named 'django'"</h3>
+          <p>You forgot to activate <code>(venv)</code>. Repeat <strong>Step 3</strong> until <code>(venv)</code> appears.</p>
+        </div>
+        <div class="trouble-item">
+          <h3>"can't open file 'manage.py'"</h3>
+          <p>Your terminal is in the wrong folder. Make sure you are inside <code>Final_Year_Project</code>.</p>
+        </div>
+        <div class="trouble-item">
+          <h3>"Port 8000 is already in use"</h3>
+          <p>Another server is still running. Stop the old one or start on port 8001:</p>
+          <div class="cmd-box" style="margin-top:8px;">
+            <code>python manage.py runserver 8001</code>
+            <button class="copy-btn" onclick="copyCmd(this, 'python manage.py runserver 8001')">Copy</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      RecruitFlow Final Year Project • Django Local Server Cheat Sheet
+    </footer>
+  </div>
+
+  <script>
+    function copyCmd(btn, text) {
+      navigator.clipboard.writeText(text).then(() => {
+        const old = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = old; }, 1400);
+      });
+    }
+
+    const themeBtn = document.getElementById('themeBtn');
+    themeBtn.addEventListener('click', () => {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+      themeBtn.textContent = isDark ? '🌙 Dark Mode' : '☀️ Light Mode';
+    });
+  </script>
+</body>
+</html>

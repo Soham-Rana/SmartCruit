@@ -1,0 +1,138 @@
+{% extends 'recruitment/base.html' %}
+{% block content %}
+<div class="container">
+  <div class="section-head" data-reveal="up">
+    <div>
+      <span class="badge badge-purple">Process 6.0 • Smart Scheduler</span>
+      <h1 style="margin-top:8px;">Interview Slots &amp; Auto-Scheduler</h1>
+      <p style="color:var(--text-muted);">
+        Each slot hosts only <strong>ONE Job Category</strong>. Each applicant gets <strong>ONE interview chance</strong>.
+        Waiting applicants: <strong>{{ pending_apps_count }}</strong>
+      </p>
+    </div>
+
+    <form method="post" action="{% url 'admin_auto_schedule' %}" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      {% csrf_token %}
+      <select name="category_id" class="form-control" style="width:auto; min-width:190px; padding:10px 12px;">
+        <option value="">All Categories</option>
+        {% for cat in categories %}
+          <option value="{{ cat.category_id }}">{{ cat.category_name }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary">⚡ Run Auto-Schedule All</button>
+    </form>
+  </div>
+
+  <!-- Create New Category-Locked Slot -->
+  <div class="card" style="margin-bottom:26px;" data-reveal="up">
+    <h3 style="margin-bottom:16px;">Create New Category Interview Slot</h3>
+    <form method="post">
+      {% csrf_token %}
+      <div class="grid-4">
+        <div class="form-group">
+          <label class="form-label">Job Category (Locked)</label>
+          <select name="category_id" class="form-control" required>
+            {% for cat in categories %}
+              <option value="{{ cat.category_id }}">{{ cat.category_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Start Date &amp; Time</label>
+          <input type="datetime-local" name="start_time" class="form-control" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">End Date &amp; Time</label>
+          <input type="datetime-local" name="end_time" class="form-control" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Max Capacity</label>
+          <input type="number" name="capacity" min="1" value="10" class="form-control" required />
+        </div>
+      </div>
+      <button type="submit" class="btn btn-outline btn-sm">+ Add Interview Slot</button>
+    </form>
+  </div>
+
+  <!-- Active Slot Capacity Cards -->
+  {% if slots %}
+  <div class="grid-3" style="margin-bottom:28px;">
+    {% for slot in slots %}
+    <div class="card card-hover" data-reveal="up" data-delay="{{ forloop.counter0 }}00">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <span class="badge badge-blue">{{ slot.category.category_name }}</span>
+        {% if slot.booked_count >= slot.capacity %}
+          <span class="badge badge-red">FULL</span>
+        {% else %}
+          <span class="badge badge-green">OPEN</span>
+        {% endif %}
+      </div>
+      <h4>{{ slot.start_time|date:"d M Y" }}</h4>
+      <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom:14px;">
+        🕒 {{ slot.start_time|date:"h:i A" }} – {{ slot.end_time|date:"h:i A" }}
+      </p>
+      <div style="display:flex; justify-content:space-between; font-size:0.84rem; font-weight:600;">
+        <span>Slot Capacity</span>
+        <span>{{ slot.booked_count }} / {{ slot.capacity }} Booked</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" data-width="{% widthratio slot.booked_count slot.capacity 100 %}"></div>
+      </div>
+      {% if slot.booked_count == 0 %}
+      <form method="post" action="{% url 'admin_delete_slot' slot.slot_id %}" style="margin-top:14px;">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline btn-sm">🗑 Delete Empty Slot</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card" style="text-align:center; padding:34px; margin-bottom:28px;">
+    <p style="color:var(--text-muted);">No interview slots created yet. Create a slot above, then click <strong>Run Auto-Schedule All</strong>.</p>
+  </div>
+  {% endif %}
+
+  <!-- Scheduled Interviews Table -->
+  <div class="card" data-reveal="up">
+    <h3 style="margin-bottom:14px;">Scheduled Interviews</h3>
+    {% if scheduled_interviews %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Applicant</th>
+            <th>Job &amp; Category</th>
+            <th>Assigned Slot</th>
+            <th>Mode</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for iv in scheduled_interviews %}
+          <tr>
+            <td>
+              <strong>{{ iv.application.applicant.name }}</strong><br />
+              <small style="color:var(--text-muted);">{{ iv.application.applicant.email }}</small>
+            </td>
+            <td>
+              {{ iv.application.job.job_title }}<br />
+              <span class="badge badge-purple">{{ iv.slot.category.category_name }}</span>
+            </td>
+            <td>
+              {{ iv.slot.start_time|date:"d M Y" }}<br />
+              <small style="color:var(--text-muted);">{{ iv.slot.start_time|date:"h:i A" }} – {{ iv.slot.end_time|date:"h:i A" }}</small>
+            </td>
+            <td><span class="badge badge-blue">{{ iv.scheduling_mode }}</span></td>
+            <td><span class="badge badge-green">{{ iv.interview_status }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p style="color:var(--text-muted); font-size:0.9rem;">No interviews scheduled yet.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

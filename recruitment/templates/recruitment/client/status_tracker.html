@@ -1,0 +1,75 @@
+{% extends 'recruitment/base.html' %}
+{% block content %}
+<div class="container">
+  <div class="section-head" data-reveal="up">
+    <div>
+      <span class="badge badge-green">Live Status Tracker</span>
+      <h1 style="margin-top:8px;">My Applications &amp; Interviews</h1>
+      <p style="color:var(--text-muted);">Track your real-time stage and assigned interview slot details.</p>
+    </div>
+    <a href="{% url 'client_jobs' %}" class="btn btn-primary">+ Browse More Jobs</a>
+  </div>
+
+  {% if tracked_apps %}
+    <div style="display:flex; flex-direction:column; gap:22px;">
+      {% for item in tracked_apps %}
+      <div class="card card-hover" data-reveal="up" data-delay="{{ forloop.counter0 }}00">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px;">
+          <div>
+            <span class="badge badge-purple">{{ item.app.job.category.category_name }}</span>
+            <h3 style="margin:8px 0 2px;">{{ item.app.job.job_title }}</h3>
+            <p style="color:var(--text-muted); font-size:0.9rem;">
+              {{ item.app.job.company_name }} • Applied on {{ item.app.applied_at|date:"d M Y, h:i A" }}
+            </p>
+          </div>
+          {% if item.app.application_status == 'SELECTED' %}
+            <span class="badge badge-green">🎉 SELECTED</span>
+          {% elif item.app.application_status == 'SHORTLISTED' %}
+            <span class="badge badge-blue">📅 INTERVIEW SCHEDULED</span>
+          {% elif item.app.application_status == 'REJECTED' %}
+            <span class="badge badge-red">✕ NOT SELECTED</span>
+          {% else %}
+            <span class="badge badge-amber">⏳ APPLIED</span>
+          {% endif %}
+        </div>
+
+        <!-- Visual 3-Step Progress Tracker -->
+        <div class="stepper">
+          <div class="step-item done">
+            <div class="step-dot">✓</div>
+            <strong style="font-size:0.86rem;">Applied</strong>
+          </div>
+          <div class="step-item {% if item.step == 2 %}active{% elif item.step == 3 %}done{% endif %}">
+            <div class="step-dot">{% if item.step == 3 %}✓{% else %}2{% endif %}</div>
+            <strong style="font-size:0.86rem;">Interview Scheduled</strong>
+          </div>
+          <div class="step-item {% if item.step == 3 %}done{% endif %}">
+            <div class="step-dot">{% if item.step == 3 %}★{% elif item.step == -1 %}✕{% else %}3{% endif %}</div>
+            <strong style="font-size:0.86rem;">
+              {% if item.step == -1 %}Rejected{% else %}Final Decision{% endif %}
+            </strong>
+          </div>
+        </div>
+
+        <div style="background:rgba(37,99,235,0.06); border:1px solid var(--border); padding:14px 18px; border-radius:12px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+          <span style="font-size:0.9rem;"><strong>🕒 Interview Slot:</strong> {{ item.slot_text }}</span>
+          {% if item.latest_notif %}
+            <span style="font-size:0.84rem; font-weight:600; color:var(--success);">
+              ✉ Last Email: {{ item.latest_notif.get_email_type_display }} ({{ item.latest_notif.email_status }})
+            </span>
+          {% else %}
+            <span style="font-size:0.84rem; color:var(--text-muted);">✉ No notification emails sent yet</span>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card" style="text-align:center; padding:48px 24px;" data-reveal="scale">
+      <h3>You Haven’t Applied to Any Jobs Yet</h3>
+      <p style="color:var(--text-muted); margin:8px 0 20px;">Browse active job openings and submit your first application.</p>
+      <a href="{% url 'client_jobs' %}" class="btn btn-primary">Explore Open Jobs →</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

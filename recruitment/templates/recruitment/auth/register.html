@@ -1,0 +1,52 @@
+{% extends 'recruitment/base.html' %}
+{% block content %}
+<div class="container" style="max-width:600px; padding-top:42px;">
+  <div class="card" data-reveal="scale">
+    <span class="badge badge-blue">Applicant Registration</span>
+    <h2 style="margin:10px 0 6px;">Create Your Candidate Profile</h2>
+    <p style="color:var(--text-muted); font-size:0.9rem; margin-bottom:24px;">Upload your resume once and apply to active jobs in one click.</p>
+
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="form-label">Full Name</label>
+          <input type="text" name="name" class="form-control" placeholder="Aarav Sharma" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Phone Number</label>
+          <input type="tel" name="phone" class="form-control" placeholder="+91 98765 43210" required />
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="form-label">Email Address (Unique)</label>
+          <input type="email" name="email" class="form-control" placeholder="aarav@example.com" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Highest Qualification</label>
+          <input type="text" name="qualification" class="form-control" placeholder="B.Tech Computer Science" required />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input type="password" name="password" class="form-control" placeholder="Create a strong password" minlength="6" required />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Resume Upload (PDF or DOCX • Max 5 MB)</label>
+        <label class="dropzone" style="display:block;">
+          <input type="file" name="resume" accept=".pdf,.docx" required style="display:none;" onchange="document.getElementById('resumeName').textContent = this.files[0]?.name || 'No file selected';" />
+          <div style="font-size:1.6rem;">📄</div>
+          <strong id="resumeName">Click to select your Resume (.pdf / .docx)</strong>
+          <p style="font-size:0.82rem; color:var(--text-muted); margin-top:4px;">Validated automatically for format &amp; 5 MB limit</p>
+        </label>
+      </div>
+
+      <button type="submit" class="btn btn-primary" style="width:100%;">Register &amp; Browse Jobs →</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

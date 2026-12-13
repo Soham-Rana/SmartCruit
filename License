@@ -1,0 +1,9 @@
+
+```bash
+git init
+git add .
+git status   # Double-check that venv/, db.sqlite3, media/, and .env are NOT listed!
+git commit -m "Initial commit: SmartCruit dual-portal job recruitment system"
+git branch -M main
+git remote add origin <your-repo-url>
+git push -u origin main

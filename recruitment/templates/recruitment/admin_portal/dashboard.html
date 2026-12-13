@@ -1,0 +1,63 @@
+{% extends 'recruitment/base.html' %}
+{% block content %}
+<div class="container">
+  <div class="section-head" data-reveal="up">
+    <div>
+      <span class="badge badge-purple">Admin Portal • RBAC Protected</span>
+      <h1 style="margin-top:8px;">Recruitment Analytics &amp; Control</h1>
+      <p style="color:var(--text-muted);">Live database stats, job extraction, interview automation, and CSV reports.</p>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <a href="{% url 'export_schedule_csv' %}" download class="btn btn-outline btn-sm">⬇ Export Schedule CSV</a>
+      <a href="{% url 'export_selected_csv' %}" download class="btn btn-primary btn-sm">⬇ Export Selected CSV</a>
+    </div>
+  </div>
+
+  <!-- Live Animated KPI Cards -->
+  <div class="grid-4" style="margin-bottom:28px;">
+    <div class="card card-hover" data-reveal="up" data-delay="0">
+      <span style="color:var(--text-muted); font-size:0.85rem;">Active Job Postings</span>
+      <div class="kpi-num gradient-text" data-count="{{ active_jobs_count }}">0</div>
+      <span class="badge badge-blue">{{ categories_count }} Categories</span>
+    </div>
+    <div class="card card-hover" data-reveal="up" data-delay="90">
+      <span style="color:var(--text-muted); font-size:0.85rem;">Total Applications</span>
+      <div class="kpi-num gradient-text" data-count="{{ total_apps_count }}">0</div>
+      <span class="badge badge-purple">{{ today_apps_count }} New Today</span>
+    </div>
+    <div class="card card-hover" data-reveal="up" data-delay="180">
+      <span style="color:var(--text-muted); font-size:0.85rem;">Interviews Scheduled</span>
+      <div class="kpi-num gradient-text" data-count="{{ scheduled_count }}">0</div>
+      <span class="badge badge-amber">1 Chance Rule Active</span>
+    </div>
+    <div class="card card-hover" data-reveal="up" data-delay="270">
+      <span style="color:var(--text-muted); font-size:0.85rem;">Selected Candidates</span>
+      <div class="kpi-num gradient-text" data-count="{{ selected_count }}">0</div>
+      {% if failed_emails_count > 0 %}
+        <span class="badge badge-red">{{ failed_emails_count }} Failed Emails</span>
+      {% else %}
+        <span class="badge badge-green">All Emails Healthy</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Quick Portal Navigation Cards -->
+  <div class="grid-3">
+    <div class="card card-hover" data-reveal="up" data-delay="0">
+      <h3>📥 Import &amp; Scrape Jobs</h3>
+      <p style="color:var(--text-muted); font-size:0.9rem; margin:10px 0 18px;">Upload CSV/PDF files or scrape webpages with live preview &amp; duplicate skipping.</p>
+      <a href="{% url 'admin_import' %}" class="btn btn-primary btn-sm">Open Extractor →</a>
+    </div>
+    <div class="card card-hover" data-reveal="up" data-delay="120">
+      <h3>⚡ Auto-Schedule Interviews</h3>
+      <p style="color:var(--text-muted); font-size:0.9rem; margin:10px 0 18px;">Create category-locked slots and assign all eligible applicants in one click.</p>
+      <a href="{% url 'admin_schedule' %}" class="btn btn-primary btn-sm">Manage Slots →</a>
+    </div>
+    <div class="card card-hover" data-reveal="up" data-delay="240">
+      <h3>✉ Review &amp; Email Logs</h3>
+      <p style="color:var(--text-muted); font-size:0.9rem; margin:10px 0 18px;">Select candidates, inspect resumes, and retry any failed email deliveries.</p>
+      <a href="{% url 'admin_applicants' %}" class="btn btn-primary btn-sm">Open Review Panel →</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,90 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}SmartCruit — Get Jobs Smartly!{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{% static 'recruitment/css/style.css' %}" />
+  <!-- Anti-flash Dark Mode initializer -->
+  <script>
+    (function () {
+      const saved = localStorage.getItem('theme');
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+    })();
+  </script>
+</head>
+<body>
+  <div class="scroll-progress" id="scrollProgress"></div>
+  <div class="ambient-bg">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+  </div>
+
+  <nav class="navbar">
+    <div class="nav-inner">
+      <a href="{% url 'home' %}" class="brand">
+        <span class="brand-icon">SC</span>
+        <span>SmartCruit</span>
+      </a>
+
+      <div class="nav-links">
+        {% with current=request.resolver_match.url_name %}
+          {% if portal == 'admin' %}
+            <a href="{% url 'admin_dashboard' %}" class="nav-link {% if current == 'admin_dashboard' %}active{% endif %}">Dashboard</a>
+            <a href="{% url 'admin_import' %}" class="nav-link {% if current == 'admin_import' %}active{% endif %}">Import Jobs</a>
+            <a href="{% url 'admin_schedule' %}" class="nav-link {% if current == 'admin_schedule' %}active{% endif %}">Auto-Scheduler</a>
+            <a href="{% url 'admin_applicants' %}" class="nav-link {% if current == 'admin_applicants' %}active{% endif %}">Applicants &amp; Emails</a>
+            <a href="{% url 'client_jobs' %}" class="nav-link">Switch to Client ↗</a>
+          {% elif portal == 'client' %}
+            <a href="{% url 'client_jobs' %}" class="nav-link {% if current == 'client_jobs' or current == 'client_apply' %}active{% endif %}">Browse Jobs</a>
+            <a href="{% url 'client_tracker' %}" class="nav-link {% if current == 'client_tracker' %}active{% endif %}">Status Tracker</a>
+            {% if user.is_staff %}
+              <a href="{% url 'admin_dashboard' %}" class="nav-link">Switch to Admin ↗</a>
+            {% endif %}
+          {% else %}
+            <a href="{% url 'home' %}" class="nav-link {% if current == 'home' %}active{% endif %}">Home</a>
+            <a href="{% url 'client_jobs' %}" class="nav-link">Client Portal</a>
+            {% if not user.is_authenticated or user.is_staff %}
+              <a href="{% url 'admin_dashboard' %}" class="nav-link">Admin Portal</a>
+            {% endif %}
+          {% endif %}
+        {% endwith %}
+      </div>
+
+      <div class="nav-actions">
+        <button id="themeToggle" class="theme-toggle" title="Toggle Light/Dark Mode">🌙</button>
+        {% if user.is_authenticated %}
+          <span class="badge badge-blue">👤 {{ user.first_name|default:user.username }}</span>
+          <a href="{% url 'logout' %}" class="btn btn-outline btn-sm">Logout</a>
+        {% else %}
+          <a href="{% url 'login' %}" class="btn btn-outline btn-sm">Login</a>
+          <a href="{% url 'register' %}" class="btn btn-primary btn-sm">Sign Up</a>
+        {% endif %}
+      </div>
+    </div>
+  </nav>
+
+  <main id="pageShell" class="page-shell">
+    {% if messages %}
+      <div class="alert-stack">
+        {% for message in messages %}
+          <div class="card alert-msg alert-{{ message.tags }}">
+            <strong>{{ message }}</strong>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer>
+    SmartCruit &copy; 2026 — Automated Job Scraping, Interview Scheduling &amp; Notification System
+  </footer>
+
+  <script src="{% static 'recruitment/js/app.js' %}"></script>
+</body>
+</html>

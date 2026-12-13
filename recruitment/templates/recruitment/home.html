@@ -1,0 +1,72 @@
+{% extends 'recruitment/base.html' %}
+{% block content %}
+<div class="container">
+  <section class="hero">
+    <!-- <span class="badge badge-purple" data-reveal="up">Final Year Project • Dual-Portal System</span> -->
+    <h1 data-reveal="up" data-delay="80">
+      Automate Job Scraping, <span class="gradient-text">Fair Scheduling</span> &amp; Candidate Emails
+    </h1>
+    <p data-reveal="up" data-delay="160">
+      Extract job listings from Webpages, PDFs, or CSVs into a validated catalog. Let applicants apply seamlessly, auto-schedule category-locked interviews with one click, and track every email automatically.
+    </p>
+    <div style="display:flex; gap:14px; justify-content:center; flex-wrap:wrap;" data-reveal="up" data-delay="220">
+      <a href="{% url 'client_jobs' %}" class="btn btn-primary">Explore Client Portal →</a>
+      <a href="{% url 'admin_dashboard' %}" class="btn btn-outline">Open Admin Portal</a>
+    </div>
+  </section>
+
+  <section style="margin-top:40px;">
+    <div class="grid-3">
+      <div class="card card-hover" data-reveal="up" data-delay="0">
+        <span class="badge badge-blue">Admin • Import</span>
+        <h3 style="margin:14px 0 8px;">Multi-Source Job Extractor</h3>
+        <p style="color:var(--text-muted); font-size:0.93rem;">
+          Scrape live job URLs or upload PDF/CSV batches with an editable Preview &amp; Duplicate-Check screen before publishing.
+        </p>
+      </div>
+      <div class="card card-hover" data-reveal="up" data-delay="120">
+        <span class="badge badge-purple">Admin • Scheduler</span>
+        <h3 style="margin:14px 0 8px;">One-Click Auto-Scheduler</h3>
+        <p style="color:var(--text-muted); font-size:0.93rem;">
+          Guarantees one interview chance per applicant and restricts every time slot to a single Job Category automatically.
+        </p>
+      </div>
+      <div class="card card-hover" data-reveal="up" data-delay="240">
+        <span class="badge badge-green">Client • Live Tracker</span>
+        <h3 style="margin:14px 0 8px;">Status Tracker &amp; Auto Emails</h3>
+        <p style="color:var(--text-muted); font-size:0.93rem;">
+          Applicants get instant schedule &amp; selection emails plus a visual live stepper showing their application progress.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section style="margin-top:64px;">
+    <div class="card" data-reveal="scale">
+      <h2 style="text-align:center; margin-bottom:26px;">How the Recruitment Workflow Runs</h2>
+      <div class="grid-4">
+        <div data-reveal="up" data-delay="0">
+          <div class="badge badge-blue">Step 01</div>
+          <h4 style="margin:10px 0 6px;">Import &amp; Validate</h4>
+          <p style="font-size:0.88rem; color:var(--text-muted);">Admin imports CSV, PDF, or URL and confirms clean job rows.</p>
+        </div>
+        <div data-reveal="up" data-delay="100">
+          <div class="badge badge-purple">Step 02</div>
+          <h4 style="margin:10px 0 6px;">Apply &amp; Upload</h4>
+          <p style="font-size:0.88rem; color:var(--text-muted);">Applicants browse open jobs and attach a validated PDF/DOCX resume.</p>
+        </div>
+        <div data-reveal="up" data-delay="200">
+          <div class="badge badge-amber">Step 03</div>
+          <h4 style="margin:10px 0 6px;">Auto-Schedule</h4>
+          <p style="font-size:0.88rem; color:var(--text-muted);">Slots are filled by category while enforcing the 1-chance-per-applicant rule.</p>
+        </div>
+        <div data-reveal="up" data-delay="300">
+          <div class="badge badge-green">Step 04</div>
+          <h4 style="margin:10px 0 6px;">Select &amp; Notify</h4>
+          <p style="font-size:0.88rem; color:var(--text-muted);">Selection fires async emails and updates the live Applicant Tracker.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

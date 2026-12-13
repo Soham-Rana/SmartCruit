@@ -1,0 +1,170 @@
+{% extends 'recruitment/base.html' %}
+{% block content %}
+<div class="container">
+  <div class="section-head" data-reveal="up">
+    <div>
+      <span class="badge badge-blue">Process 1.0 &amp; 2.0</span>
+      <h1 style="margin-top:8px;">Job Data Import &amp; Validation</h1>
+      <p style="color:var(--text-muted);">Extract jobs from CSV, PDF, or Webpage URLs, review duplicates, then publish live.</p>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <a href="{% url 'download_sample_csv' %}" download class="btn btn-outline btn-sm">⬇ Sample CSV</a>
+      <a href="{% url 'demo_job_board' %}" target="_blank" class="btn btn-outline btn-sm">🌐 Open Demo Job Board ↗</a>
+    </div>
+  </div>
+
+  <!-- Multi-Source Input Tabs -->
+  <div class="card" style="margin-bottom:28px;" data-reveal="up" data-tabs>
+    <div class="tabs">
+      <button type="button" class="tab-btn active" data-target="tabCsv">CSV Upload</button>
+      <button type="button" class="tab-btn" data-target="tabPdf">PDF Upload</button>
+      <button type="button" class="tab-btn" data-target="tabUrl">Scrape Webpage URL</button>
+    </div>
+
+    <div id="tabCsv" class="tab-panel active">
+      <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <input type="hidden" name="source_type" value="CSV" />
+        <label class="dropzone" style="display:block; margin-bottom:16px;">
+          <input type="file" name="csv_file" accept=".csv" required style="display:none;" onchange="document.getElementById('csvLabel').textContent = this.files[0]?.name || 'No file selected';" />
+          <div style="font-size:1.8rem;">📊</div>
+          <strong id="csvLabel">Drop a Job Advertisements CSV file here or click to browse</strong>
+          <p style="font-size:0.84rem; color:var(--text-muted); margin-top:4px;">Columns: company_name, job_title, category, qualifications, description, application_deadline</p>
+        </label>
+        <button type="submit" class="btn btn-primary">Extract &amp; Preview CSV →</button>
+      </form>
+    </div>
+
+    <div id="tabPdf" class="tab-panel">
+      <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <input type="hidden" name="source_type" value="PDF" />
+        <label class="dropzone" style="display:block; margin-bottom:16px;">
+          <input type="file" name="pdf_file" accept=".pdf" required style="display:none;" onchange="document.getElementById('pdfLabel').textContent = this.files[0]?.name || 'No file selected';" />
+          <div style="font-size:1.8rem;">📑</div>
+          <strong id="pdfLabel">Drop a Job Advertisement PDF here or click to browse</strong>
+          <p style="font-size:0.84rem; color:var(--text-muted); margin-top:4px;">Supports Job Title / Company / Category / Deadline labels or plain paragraphs</p>
+        </label>
+        <button type="submit" class="btn btn-primary">Extract &amp; Preview PDF →</button>
+      </form>
+    </div>
+
+    <div id="tabUrl" class="tab-panel">
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="source_type" value="URL" />
+        <div class="form-group">
+          <label class="form-label">Target Job Board Webpage URL</label>
+          <input id="scrapeUrlInput" type="url" name="source_url" class="form-control" placeholder="https://realpython.github.io/fake-jobs/" required />
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button type="submit" class="btn btn-primary">Scrape URL &amp; Preview →</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('scrapeUrlInput').value='{{ demo_url }}';">Fill Local Demo URL</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('scrapeUrlInput').value='https://realpython.github.io/fake-jobs/';">Fill Live Test Site</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Editable Preview & Duplicate Validation Staging Table -->
+  {% if preview_rows %}
+  <div class="card" style="margin-bottom:28px;" data-reveal="up">
+    <form method="post" action="{% url 'admin_import_confirm' %}">
+      {% csrf_token %}
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
+        <div>
+          <h3>Extraction Preview &amp; Validation Table</h3>
+          <p style="font-size:0.86rem; color:var(--text-muted);">Edit any job title, company, category, or deadline before publishing.</p>
+        </div>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <span class="badge badge-green">{{ new_count }} New Valid</span>
+          <span class="badge badge-amber">{{ dup_count }} Duplicate(s)</span>
+          <a href="{% url 'admin_import_discard' %}" class="btn btn-outline btn-sm">Discard</a>
+          <button type="submit" class="btn btn-primary btn-sm">✓ Confirm &amp; Publish Jobs</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Job Title</th>
+              <th>Company</th>
+              <th>Category</th>
+              <th>Deadline</th>
+              <th>Validation Check</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in preview_rows %}
+            <tr>
+              <td>
+                <input type="text" name="job_title" class="form-control" style="padding:7px 10px;" value="{{ row.job_title }}" required />
+                <input type="hidden" name="description" value="{{ row.description }}" />
+                <input type="hidden" name="qualifications" value="{{ row.qualifications }}" />
+              </td>
+              <td><input type="text" name="company_name" class="form-control" style="padding:7px 10px;" value="{{ row.company_name }}" required /></td>
+              <td><input type="text" name="category" class="form-control" style="padding:7px 10px;" value="{{ row.category }}" required /></td>
+              <td><input type="date" name="application_deadline" class="form-control" style="padding:7px 10px;" value="{{ row.application_deadline }}" required /></td>
+              <td>
+                {% if not row.is_duplicate %}
+                  <span class="badge badge-green">✓ Ready to Import</span>
+                {% else %}
+                  <span class="badge badge-amber">⚠ Duplicate (Will Skip)</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </form>
+  </div>
+  {% endif %}
+
+  <!-- Import Batch History -->
+  <div class="card" data-reveal="up" data-delay="100">
+    <h3 style="margin-bottom:14px;">Recent Import Batches</h3>
+    {% if batches %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Batch</th>
+            <th>Type</th>
+            <th>Source</th>
+            <th>Imported</th>
+            <th>Duplicates Skipped</th>
+            <th>Status</th>
+            <th>Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in batches %}
+          <tr>
+            <td><strong>#{{ b.batch_id }}</strong></td>
+            <td><span class="badge badge-blue">{{ b.file_type }}</span></td>
+            <td>{{ b.source_name|truncatechars:45 }}</td>
+            <td><strong>{{ b.records_imported }}</strong></td>
+            <td>{{ b.duplicates_skipped }}</td>
+            <td>
+              {% if b.import_status == 'COMPLETED' %}
+                <span class="badge badge-green">COMPLETED</span>
+              {% elif b.import_status == 'PREVIEW_PENDING' %}
+                <span class="badge badge-amber">PREVIEW PENDING</span>
+              {% else %}
+                <span class="badge badge-red">FAILED</span>
+              {% endif %}
+            </td>
+            <td>{{ b.uploaded_at|date:"d M Y, h:i A" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p style="color:var(--text-muted); font-size:0.9rem;">No import batches yet. Try uploading the Sample CSV or scraping the Demo URL above!</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
