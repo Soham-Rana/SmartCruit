@@ -669,3 +669,131 @@ footer {
 .alert-error   { border-left-color: var(--danger); }
 .alert-success { border-left-color: var(--success); }
 .alert-warning { border-left-color: var(--warning); }
+
+/* =========================================================
+   SMARTCRUIT OPENING SPLASH ANIMATION
+========================================================= */
+
+.intro-splash {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  color: var(--text);
+  transition: background-color 0.4s ease, color 0.4s ease;
+}
+
+html.intro-pending .intro-splash {
+  display: flex;
+}
+
+.intro-content {
+  text-align: center;
+  animation: introAppear 0.9s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.intro-logo {
+  width: 116px;
+  height: 116px;
+  margin: 0 auto 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 30px;
+  background: linear-gradient(135deg, var(--primary), var(--accent));
+  box-shadow: 0 0 70px rgba(59, 130, 246, .45);
+  font-size: 3.2rem;
+  font-weight: 800;
+  letter-spacing: -4px;
+  animation: logoPulse 1.5s ease-in-out infinite alternate;
+}
+
+.intro-content h1 {
+  font-size: clamp(2.5rem, 7vw, 4rem);
+  font-weight: 800;
+  letter-spacing: -2px;
+}
+
+.intro-content h1 span {
+  background: linear-gradient(135deg, var(--primary), var(--accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.intro-content p {
+  margin-top: 10px;
+  color: var(--text-muted);
+  font-size: 1rem;
+  letter-spacing: 1.5px;
+}
+
+.intro-loader {
+  width: 150px;
+  height: 3px;
+  margin: 32px auto 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .15);
+}
+
+.intro-loader::after {
+  content: "";
+  display: block;
+  width: 45%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #3b82f6, #a78bfa);
+  animation: loaderMove 1s ease-in-out infinite;
+}
+
+@keyframes introAppear {
+  from {
+    opacity: 0;
+    transform: scale(.75);
+    filter: blur(12px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes logoPulse {
+  from {
+    transform: scale(1);
+    box-shadow: 0 0 35px rgba(59, 130, 246, .3);
+  }
+  to {
+    transform: scale(1.07);
+    box-shadow: 0 0 85px rgba(139, 92, 246, .55);
+  }
+}
+
+@keyframes loaderMove {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(340%); }
+}
+
+.intro-splash.intro-exit {
+  animation: introFadeOut .65s ease forwards;
+}
+
+@keyframes introFadeOut {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-splash,
+  .intro-content,
+  .intro-logo,
+  .intro-loader::after {
+    animation: none !important;
+  }
+}

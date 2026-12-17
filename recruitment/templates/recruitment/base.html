@@ -16,8 +16,33 @@
       document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
     })();
   </script>
+  <script>
+  (function () {
+    try {
+      const seen = sessionStorage.getItem('smartcruitIntroSeen');
+      const reducedMotion = window.matchMedia(
+        '(prefers-reduced-motion: reduce)'
+      ).matches;
+
+      if (!seen && !reducedMotion) {
+        document.documentElement.classList.add('intro-pending');
+      }
+    } catch (e) {
+      // If session storage is unavailable, skip the intro.
+    }
+  })();
+</script>
 </head>
 <body>
+  <!-- SmartCruit Opening Animation -->
+<div class="intro-splash" id="introSplash" aria-label="SmartCruit">
+  <div class="intro-content">
+    <div class="intro-logo">SC</div>
+    <h1>Smart<span>Cruit</span></h1>
+    <p>Smarter Hiring. Better Connections.</p>
+    <div class="intro-loader"></div>
+  </div>
+</div>
   <div class="scroll-progress" id="scrollProgress"></div>
   <div class="ambient-bg">
     <div class="orb orb-1"></div>

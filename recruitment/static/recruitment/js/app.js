@@ -1,6 +1,31 @@
 document.addEventListener('DOMContentLoaded', () => {
+
+    /* -------------------------------------------------------
+     1. SMARTCRUIT INTRO ANIMATION
+  ------------------------------------------------------- */
+
+  const intro = document.getElementById('introSplash');
+
+  if (intro && document.documentElement.classList.contains('intro-pending')) {
+    try {
+      sessionStorage.setItem('smartcruitIntroSeen', 'true');
+    } catch (e) {
+      // Continue without session persistence.
+    }
+
+    setTimeout(() => {
+      intro.classList.add('intro-exit');
+
+      setTimeout(() => {
+        intro.remove();
+        document.documentElement.classList.remove('intro-pending');
+      }, 650);
+
+    }, 2300);
+  }
+
   /* -------------------------------------------------------
-     1. LIGHT & DARK MODE TOGGLE
+     2. LIGHT & DARK MODE TOGGLE
   ------------------------------------------------------- */
   const toggleBtn = document.getElementById('themeToggle');
   const syncThemeIcon = () => {
@@ -20,7 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /* -------------------------------------------------------
-     2. SMOOTH PAGE TRANSITION ON NAVIGATION
+     3. SMOOTH PAGE TRANSITION ON NAVIGATION
   ------------------------------------------------------- */
   const shell = document.getElementById('pageShell');
   document.querySelectorAll('a[href]').forEach((link) => {
@@ -47,7 +72,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   /* -------------------------------------------------------
-     3. SCROLL PROGRESS BAR
+     4. SCROLL PROGRESS BAR
   ------------------------------------------------------- */
   const progressBar = document.getElementById('scrollProgress');
   window.addEventListener('scroll', () => {
@@ -59,7 +84,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }, { passive: true });
 
   /* -------------------------------------------------------
-     4. SCROLL-REVEAL ANIMATIONS (IntersectionObserver)
+     5. SCROLL-REVEAL ANIMATIONS (IntersectionObserver)
   ------------------------------------------------------- */
   const revealObserver = new IntersectionObserver((entries, observer) => {
     entries.forEach((entry) => {
@@ -74,7 +99,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('[data-reveal]').forEach((el) => revealObserver.observe(el));
 
   /* -------------------------------------------------------
-     5. ANIMATED KPI COUNTERS
+     6. ANIMATED KPI COUNTERS
   ------------------------------------------------------- */
   const counterObserver = new IntersectionObserver((entries, observer) => {
     entries.forEach((entry) => {
@@ -99,7 +124,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('[data-count]').forEach((el) => counterObserver.observe(el));
 
   /* -------------------------------------------------------
-     6. INTERACTIVE TABS (Login Role / Import Source Tabs)
+     7. INTERACTIVE TABS (Login Role / Import Source Tabs)
   ------------------------------------------------------- */
   document.querySelectorAll('[data-tabs]').forEach((group) => {
     const buttons = group.querySelectorAll('.tab-btn');
@@ -116,7 +141,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   /* -------------------------------------------------------
-     7. LIVE CLIENT JOB SEARCH & CATEGORY FILTER (UI)
+     8. LIVE CLIENT JOB SEARCH & CATEGORY FILTER (UI)
   ------------------------------------------------------- */
   const jobSearch = document.getElementById('jobSearch');
   const catButtons = document.querySelectorAll('.cat-pill');
