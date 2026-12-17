@@ -27,4 +27,5 @@ urlpatterns = [
     path('demo-job-board/', views.demo_job_board, name='demo_job_board'),
     path('admin-portal/schedule/auto/', views.admin_auto_schedule, name='admin_auto_schedule'),
     path('admin-portal/schedule/delete/<int:slot_id>/', views.admin_delete_slot, name='admin_delete_slot'),
+    path('admin-portal/applicants/<int:applicant_id>/resume/',views.admin_download_resume,name='admin_download_resume'),
 ]

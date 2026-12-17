@@ -27,6 +27,12 @@ from .services.scheduler import run_auto_schedule_all
 
 from .services.email_service import send_decision_email, retry_failed_notification
 
+import mimetypes
+from pathlib import Path
+
+from django.conf import settings
+from django.http import FileResponse, Http404, HttpResponse
+
 ALLOWED_RESUME_EXTS = {'.pdf', '.docx'}
 MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
 
@@ -718,6 +724,58 @@ def admin_applicants(request):
         'status_filter': status_filter,
     })
 
+@admin_required
+def admin_download_resume(request, applicant_id):
+    """Securely download an applicant's resume."""
+
+    applicant = get_object_or_404(
+        Applicant,
+        applicant_id=applicant_id
+    )
+
+    resume = applicant.resume_path
+
+    if not resume or not resume.name:
+        raise Http404("Resume not found.")
+
+    file_obj = None
+
+    try:
+        # Check the currently configured media storage first.
+        if resume.storage.exists(resume.name):
+            file_obj = resume.open('rb')
+
+        else:
+            # Support older files uploaded before MEDIA_ROOT
+            # was configured.
+            base_dir = Path(settings.BASE_DIR).resolve()
+            legacy_path = (base_dir / resume.name).resolve()
+
+            if base_dir not in legacy_path.parents:
+                raise Http404("Invalid resume path.")
+
+            if not legacy_path.is_file():
+                raise Http404("Resume file is missing.")
+
+            file_obj = legacy_path.open('rb')
+
+    except (OSError, ValueError):
+        raise Http404("Resume file is unavailable.")
+
+    filename = Path(resume.name).name
+
+    content_type = (
+        applicant.resume_mime_type
+        or mimetypes.guess_type(filename)[0]
+        or 'application/octet-stream'
+    )
+
+    return FileResponse(
+        file_obj,
+        as_attachment=False,
+        filename=filename,
+        content_type=content_type
+    )
 
 @admin_required
 def admin_update_decision(request, app_id):

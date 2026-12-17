@@ -59,7 +59,10 @@
             </td>
             <td>
               {% if row.app.applicant.resume_path %}
-                <a href="{{ row.app.applicant.resume_path.url }}" target="_blank" class="btn btn-outline btn-sm">📄 View Resume</a>
+                <a href="{% url 'admin_download_resume' row.app.applicant.applicant_id %}"
+                    class="btn btn-outline btn-sm">
+                     📄 Get Resume
+                    </a>
               {% else %}
                 <small style="color:var(--text-muted);">No file</small>
               {% endif %}
