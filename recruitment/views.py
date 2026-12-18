@@ -33,6 +33,9 @@ from pathlib import Path
 from django.conf import settings
 from django.http import FileResponse, Http404, HttpResponse
 
+from .services.resume_parser import parse_resume_file
+from .services.scheduling_rules import slot_contains_sunday
+
 ALLOWED_RESUME_EXTS = {'.pdf', '.docx'}
 MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
 
@@ -107,7 +110,8 @@ def register_view(request):
             password=password,
             first_name=name
         )
-        Applicant.objects.create(
+        
+        applicant = Applicant.objects.create(
             user=user,
             name=name,
             email=email,
@@ -118,6 +122,26 @@ def register_view(request):
             resume_mime_type=getattr(resume, 'content_type', ''),
             resume_size_kb=max(1, resume.size // 1024),
         )
+
+        # Parse the uploaded resume
+        try:
+            parsed = parse_resume_file(resume)
+
+            applicant.parsed_resume_text = parsed["text"]
+            applicant.parsed_resume_data = parsed
+            applicant.resume_parse_status = "COMPLETED"
+
+            applicant.save(update_fields=[
+                "parsed_resume_text",
+                "parsed_resume_data",
+                "resume_parse_status",
+            ])
+
+        except Exception as exc:
+            applicant.resume_parse_status = "FAILED"
+            applicant.save(update_fields=["resume_parse_status"])
+            print(f"Resume parsing failed: {exc}")
+
 
         login(request, user)
         messages.success(request, f"Welcome, {name}! Your profile and resume have been saved.")
@@ -225,10 +249,30 @@ def client_apply(request, job_id):
                 return render(request, 'recruitment/client/apply.html', {
                     'portal': 'client', 'job': job, 'applicant': applicant
                 })
+            
             applicant.resume_path = new_resume
-            applicant.resume_mime_type = getattr(new_resume, 'content_type', '')
-            applicant.resume_size_kb = max(1, new_resume.size // 1024)
+            applicant.resume_mime_type = getattr(
+                new_resume, 'content_type', ''
+            )
+            applicant.resume_size_kb = max(
+                1, new_resume.size // 1024
+            )
+
+            try:
+                parsed = parse_resume_file(new_resume)
+
+                applicant.parsed_resume_text = parsed["text"]
+                applicant.parsed_resume_data = parsed
+                applicant.resume_parse_status = "COMPLETED"
+
+            except Exception as exc:
+                applicant.parsed_resume_text = ""
+                applicant.parsed_resume_data = {}
+                applicant.resume_parse_status = "FAILED"
+                print(f"Resume parsing failed: {exc}")
+
             applicant.save()
+
 
         Application.objects.create(
             applicant=applicant,
@@ -631,6 +675,17 @@ def admin_schedule(request):
         if end_dt <= start_dt:
             messages.error(request, "End time must be strictly after start time.")
             return redirect('admin_schedule')
+        
+        # Sunday is a non-working day.
+        if slot_contains_sunday(start_dt, end_dt):
+            messages.error(
+                request,
+                "Sunday is a non-working day. "
+                "Interview slots cannot be created on Sundays "
+                "or span across Sunday."
+            )
+            return redirect('admin_schedule')
+
         if capacity < 1:
             messages.error(request, "Capacity must be at least 1.")
             return redirect('admin_schedule')
@@ -645,7 +700,19 @@ def admin_schedule(request):
         messages.success(request, f"Created interview slot for {category.category_name} (Capacity: {capacity}).")
         return redirect('admin_schedule')
 
-    slots = InterviewSlot.objects.select_related('category').order_by('start_time')
+    
+    all_slots = InterviewSlot.objects.select_related(
+        'category'
+    ).order_by('start_time')
+
+    slots = [
+        slot for slot in all_slots
+        if not slot_contains_sunday(
+            slot.start_time,
+            slot.end_time
+        )
+    ]
+
     categories = JobCategory.objects.order_by('category_name')
     scheduled_interviews = (
         Interview.objects

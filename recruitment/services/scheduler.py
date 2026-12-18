@@ -2,7 +2,7 @@ from django.db import transaction
 from django.utils import timezone
 from recruitment.models import Application, Interview, InterviewSlot
 from recruitment.services.email_service import send_interview_scheduled_email
-
+from recruitment.services.scheduling_rules import slot_contains_sunday
 
 def run_auto_schedule_all(category_id=None):
     """
@@ -40,12 +40,26 @@ def run_auto_schedule_all(category_id=None):
                 continue
 
             # Rule 2: Single JobCategory per InterviewSlot + available capacity
+            
             open_slots = (
                 InterviewSlot.objects
                 .select_for_update()
-                .filter(category=app.job.category, end_time__gte=timezone.now())
+                .filter(
+                    category=app.job.category,
+                    end_time__gte=timezone.now()
+                )
                 .order_by('start_time')
             )
+
+            # Exclude Sundays and slots spanning Sunday.
+            open_slots = [
+                slot for slot in open_slots
+                if not slot_contains_sunday(
+                    slot.start_time,
+                    slot.end_time
+                )
+            ]
+
             chosen_slot = next((s for s in open_slots if s.booked_count < s.capacity), None)
 
             if not chosen_slot:

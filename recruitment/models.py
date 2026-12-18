@@ -72,6 +72,26 @@ class Applicant(models.Model):
     resume_mime_type = models.CharField(max_length=100, blank=True)
     resume_size_kb = models.PositiveIntegerField(default=0)
 
+        # Resume parsing information
+    parsed_resume_text = models.TextField(blank=True)
+
+    parsed_resume_data = models.JSONField(
+        default=dict,
+        blank=True
+    )
+
+    RESUME_PARSE_STATUS_CHOICES = [
+        ('PENDING', 'Pending'),
+        ('COMPLETED', 'Completed'),
+        ('FAILED', 'Failed'),
+    ]
+
+    resume_parse_status = models.CharField(
+        max_length=20,
+        choices=RESUME_PARSE_STATUS_CHOICES,
+        default='PENDING'
+    )
+
     def __str__(self):
         return f"{self.name} ({self.email})"
 
