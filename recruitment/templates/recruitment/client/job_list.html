@@ -1,3 +1,4 @@
+
 {% extends 'recruitment/base.html' %}
 {% block content %}
 <div class="container">
@@ -26,34 +27,58 @@
   {% if jobs %}
     <div class="grid-2">
       {% for job in jobs %}
-      <div class="card card-hover job-card" data-category="{{ job.category.category_name }}" data-reveal="up" data-delay="{{ forloop.counter0 }}00" style="display:flex; flex-direction:column; justify-content:space-between; gap:16px;">
-        <div>
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
-            <span class="badge badge-purple">{{ job.category.category_name }}</span>
-            <span class="badge badge-green">● {{ job.status }}</span>
-          </div>
-          <h3 style="margin-bottom:4px;">{{ job.job_title }}</h3>
-          <p style="font-weight:600; color:var(--primary); font-size:0.92rem; margin-bottom:10px;">{{ job.company_name }}</p>
-          <p style="color:var(--text-muted); font-size:0.9rem; margin-bottom:12px;">{{ job.description }}</p>
-          <p style="font-size:0.84rem;"><strong>Qualifications:</strong> {{ job.qualifications }}</p>
-        </div>
+        <div class="card card-hover job-card"
+             data-category="{{ job.category.category_name }}"
+             data-reveal="up"
+             data-delay="{{ forloop.counter0 }}00"
+             style="display:flex; flex-direction:column; justify-content:space-between; gap:16px;">
 
-        <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border); padding-top:14px;">
-          <span style="font-size:0.84rem; color:var(--text-muted);">📅 Deadline: <strong>{{ job.application_deadline|date:"d M Y" }}</strong></span>
-          {% if job.job_id in applied_job_ids %}
-            <a href="{% url 'client_tracker' %}" class="btn btn-outline btn-sm">✓ Applied — Track</a>
-          {% else %}
-            <a href="{% url 'client_apply' job.job_id %}" class="btn btn-primary btn-sm">Apply Now →</a>
-          {% endif %}
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+              <span class="badge badge-purple">{{ job.category.category_name }}</span>
+              <span class="badge badge-green">● {{ job.status }}</span>
+            </div>
+
+            <h3 style="margin-bottom:4px;">{{ job.job_title }}</h3>
+            <p style="font-weight:600; color:var(--primary); font-size:0.92rem; margin-bottom:10px;">{{ job.company_name }}</p>
+            <p style="color:var(--text-muted); font-size:0.9rem; margin-bottom:12px;">{{ job.description }}</p>
+            <p style="font-size:0.84rem;"><strong>Qualifications:</strong> {{ job.qualifications }}</p>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border); padding-top:14px;">
+            <span style="font-size:0.84rem; color:var(--text-muted);">
+              📅 Deadline: <strong>{{ job.application_deadline|date:"d M Y" }}</strong>
+            </span>
+
+            {% if job.job_id in rejected_job_ids %}
+              <button class="btn btn-outline btn-sm" disabled>
+                ✕ Previously Rejected
+              </button>
+
+            {% elif job.job_id in applied_job_ids %}
+              <a href="{% url 'client_tracker' %}" class="btn btn-outline btn-sm">
+                ✓ Applied — Track
+              </a>
+
+            {% else %}
+              <a href="{% url 'client_apply' job.job_id %}" class="btn btn-primary btn-sm">
+                Apply Now →
+              </a>
+            {% endif %}
+          </div>
+
         </div>
-      </div>
       {% endfor %}
     </div>
+
   {% else %}
     <div class="card" style="text-align:center; padding:48px 24px;" data-reveal="scale">
       <h3>No Active Job Openings Right Now</h3>
-      <p style="color:var(--text-muted); margin-top:8px;">Check back soon once the Admin imports new job advertisements.</p>
+      <p style="color:var(--text-muted); margin-top:8px;">
+        Check back soon once the Admin imports new job advertisements.
+      </p>
     </div>
   {% endif %}
+
 </div>
 {% endblock %}

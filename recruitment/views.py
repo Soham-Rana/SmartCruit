@@ -190,14 +190,17 @@ def logout_view(request):
     return redirect('home')
 
 
+
 def client_jobs(request):
     today = timezone.localdate()
+
     jobs = (
         JobPosting.objects
         .filter(status='OPEN', application_deadline__gte=today)
         .select_related('category')
         .order_by('application_deadline')
     )
+
     categories = (
         JobCategory.objects
         .filter(jobs__in=jobs)
@@ -206,10 +209,23 @@ def client_jobs(request):
     )
 
     applied_job_ids = set()
+    rejected_job_ids = set()
+
     if request.user.is_authenticated and hasattr(request.user, 'applicant_profile'):
+        applicant = request.user.applicant_profile
+
         applied_job_ids = set(
             Application.objects
-            .filter(applicant=request.user.applicant_profile)
+            .filter(applicant=applicant)
+            .values_list('job_id', flat=True)
+        )
+
+        rejected_job_ids = set(
+            Application.objects
+            .filter(
+                applicant=applicant,
+                application_status='REJECTED'
+            )
             .values_list('job_id', flat=True)
         )
 
@@ -218,7 +234,9 @@ def client_jobs(request):
         'jobs': jobs,
         'categories': categories,
         'applied_job_ids': applied_job_ids,
+        'rejected_job_ids': rejected_job_ids,
     })
+
 
 
 @login_required(login_url='login')
