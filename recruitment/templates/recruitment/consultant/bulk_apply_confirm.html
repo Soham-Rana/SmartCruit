@@ -1,0 +1,103 @@
+
+{% extends 'recruitment/base.html' %}
+
+{% block content %}
+
+<div class="container" style="padding:35px 0 50px;">
+
+    <div class="card" style="padding:25px; margin-bottom:20px;">
+        <h1>Review Bulk Applications</h1>
+
+        <h3>{{ job.job_title }}</h3>
+        <p>{{ job.company_name }}</p>
+        <p>Application deadline: {{ job.application_deadline }}</p>
+
+        <div style="display:flex; gap:25px; flex-wrap:wrap;">
+            <div>
+                <h2 style="color:green;">{{ eligible_count }}</h2>
+                <p>Eligible students</p>
+            </div>
+
+            <div>
+                <h2 style="color:#dc3545;">{{ excluded_count }}</h2>
+                <p>Excluded students</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="card" style="padding:22px; overflow-x:auto;">
+
+        <h3>Student Eligibility Results</h3>
+
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Student</th>
+                    <th>Email</th>
+                    <th>College</th>
+                    <th>Result</th>
+                    <th>Reason</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for row in rows %}
+                    <tr>
+                        <td>{{ row.name }}</td>
+                        <td>{{ row.email }}</td>
+                        <td>{{ row.college }}</td>
+
+                        <td>
+                            {% if row.eligible %}
+                                <span class="badge bg-success">Eligible</span>
+                            {% else %}
+                                <span class="badge bg-danger">Excluded</span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            {% if row.reasons %}
+                                {{ row.reasons|join:", " }}
+                            {% else %}
+                                Ready for application
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+    </div>
+
+    <div class="card" style="padding:25px; margin-top:20px;">
+
+        <p>
+            Confirming this operation will submit applications for all
+            eligible students listed above.
+        </p>
+
+        <p>
+            Students without consent, a resume, or verified eligibility
+            will not receive an application.
+        </p>
+
+        <form method="POST" action="{% url 'consultant_bulk_apply_confirm' %}">
+            {% csrf_token %}
+
+            <button type="submit"
+                    class="btn btn-primary"
+                    {% if eligible_count == 0 %}disabled{% endif %}>
+                Confirm and Submit {{ eligible_count }} Applications
+            </button>
+
+            <a href="{% url 'consultant_bulk_apply' %}"
+               class="btn btn-outline-secondary">
+                Cancel
+            </a>
+        </form>
+
+    </div>
+
+</div>
+
+{% endblock %}

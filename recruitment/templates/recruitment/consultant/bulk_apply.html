@@ -1,0 +1,122 @@
+
+{% extends 'recruitment/base.html' %}
+
+{% block content %}
+
+<div class="container" style="padding:35px 0 50px;">
+
+    <div class="card" style="padding:25px; margin-bottom:25px;">
+        <h1>Bulk Job Application</h1>
+        <p>Select students and a job to check eligibility and submit applications in bulk.</p>
+    </div>
+
+    <form method="POST">
+        {% csrf_token %}
+
+        <div class="card" style="padding:25px; margin-bottom:20px;">
+
+            <h3>1. Select Job</h3>
+
+            <select name="job_id" class="form-control" required>
+                <option value="">Choose an open job</option>
+
+                {% for job in jobs %}
+                    <option value="{{ job.job_id }}">
+                        {{ job.job_title }} - {{ job.company_name }}
+                        (Deadline: {{ job.application_deadline }})
+                    </option>
+                {% empty %}
+                    <option value="">No open jobs available</option>
+                {% endfor %}
+            </select>
+
+            <h3 style="margin-top:25px;">2. Filter by College</h3>
+
+            <select name="college_id" class="form-control">
+                <option value="">All My Colleges</option>
+
+                {% for college in colleges %}
+                    <option value="{{ college.id }}">
+                        {{ college.college_name }}
+                    </option>
+                {% endfor %}
+            </select>
+
+        </div>
+
+        <div class="card" style="padding:25px;">
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                <h3>3. Select Students</h3>
+
+                <div style="display:flex; gap:10px;">
+                    <button type="button" class="btn btn-outline-secondary"
+                            onclick="document.querySelectorAll('.student-select').forEach(e => e.checked = true)">
+                        Select All
+                    </button>
+
+                    <button type="button" class="btn btn-outline-secondary"
+                            onclick="document.querySelectorAll('.student-select').forEach(e => e.checked = false)">
+                        Clear Selection
+                    </button>
+                </div>
+            </div>
+
+            <p>Total students: {{ students.count }}</p>
+
+            <div style="overflow-x:auto;">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Select</th>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>College</th>
+                            <th>Department</th>
+                            <th>Graduation</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for student in students %}
+                            <tr>
+                                <td>
+                                    <input
+                                        type="checkbox"
+                                        class="student-select"
+                                        name="students"
+                                        value="{{ student.applicant_id }}"
+                                    >
+                                </td>
+
+                                <td>{{ student.name }}</td>
+                                <td>{{ student.email }}</td>
+                                <td>{{ student.college.college_name }}</td>
+                                <td>{{ student.department|default:"-" }}</td>
+                                <td>{{ student.graduation_year|default:"-" }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="6">No students registered yet.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <button type="submit" class="btn btn-primary"
+                    {% if not students or not jobs %}disabled{% endif %}>
+                Check Eligibility and Continue
+            </button>
+
+            <a href="{% url 'consultant_students' %}"
+               class="btn btn-outline-secondary">
+                Cancel
+            </a>
+
+        </div>
+    </form>
+
+</div>
+
+{% endblock %}

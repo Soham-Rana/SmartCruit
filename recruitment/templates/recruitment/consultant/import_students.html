@@ -1,0 +1,98 @@
+
+{% extends 'recruitment/base.html' %}
+
+{% block content %}
+
+<div class="container" style="padding:35px 0;">
+
+    <div class="card" style="padding:25px;">
+        <h1>Import Students</h1>
+
+        <p>Upload a CSV or Excel spreadsheet containing student records.</p>
+
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags }}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        {% if not colleges %}
+            <div class="alert alert-warning">
+                No colleges are registered under your consultant account.
+                Please add a college before importing students.
+            </div>
+        {% else %}
+
+        <form method="POST"
+              action="{% url 'consultant_import_students' %}"
+              enctype="multipart/form-data">
+
+            {% csrf_token %}
+
+            <div style="margin-bottom:20px;">
+                <label for="college">Select College</label>
+
+                <select name="college"
+                        id="college"
+                        class="form-control"
+                        required>
+
+                    <option value="">Choose College</option>
+
+                    {% for college in colleges %}
+                        <option value="{{ college.id }}">
+                            {{ college.college_name }}
+                        </option>
+                    {% endfor %}
+
+                </select>
+            </div>
+
+            <div style="margin-bottom:20px;">
+                <label for="student_file">Student File</label>
+
+                <input
+                    type="file"
+                    name="student_file"
+                    id="student_file"
+                    class="form-control"
+                    accept=".csv,.xlsx"
+                    required
+                >
+            </div>
+
+            <button type="submit" class="btn btn-primary">
+                Upload and Preview
+            </button>
+
+            <a href="{% url 'consultant_students' %}"
+               class="btn btn-outline-secondary">
+                Cancel
+            </a>
+
+        </form>
+
+        {% endif %}
+    </div>
+
+    <div class="card" style="padding:25px; margin-top:20px;">
+        <h3>Required Spreadsheet Columns</h3>
+
+        <p>Your first row must contain these column names:</p>
+
+        <code>
+            name, email, phone, qualification, degree, student_id,
+            department, graduation_year, cgpa, backlogs, skills
+        </code>
+
+        <p style="margin-top:15px;">
+            Name, email, phone and qualification are mandatory.
+            Other fields can be left blank.
+        </p>
+    </div>
+
+</div>
+
+{% endblock %}

@@ -1,0 +1,113 @@
+
+{% extends 'recruitment/base.html' %}
+
+{% block content %}
+
+<div class="container" style="padding-top: 35px; padding-bottom: 50px;">
+
+    <!-- Dashboard Header -->
+    <div class="card" style="padding: 28px; margin-bottom: 25px;">
+        <h1>Consultant Dashboard</h1>
+
+        <p>
+            Welcome,
+            {{ request.user.first_name|default:request.user.username }}.
+        </p>
+
+        <p>
+            Manage your colleges, student database, and job applications
+            from your Consultant Portal.
+        </p>
+
+        <span class="badge bg-success">Account Approved</span>
+    </div>
+
+    <!-- Statistics -->
+    <div class="row">
+
+        <div class="col-md-4">
+            <div class="card" style="padding: 22px; margin-bottom: 20px;">
+                <h3>My Colleges</h3>
+                <h2>{{ college_count|default:0 }}</h2>
+                <p>Colleges managed by you</p>
+                <a href="{% url 'consultant_colleges' %}"
+                   class="btn btn-primary">
+                    Manage Colleges
+                </a>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card" style="padding: 22px; margin-bottom: 20px;">
+                <h3>Total Students</h3>
+                <h2>{{ student_count|default:0 }}</h2>
+                <p>Students in your database</p>
+                <a href="{% url 'consultant_students' %}"
+                   class="btn btn-primary">
+                    View Students
+                </a>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card" style="padding: 22px; margin-bottom: 20px;">
+                <h3>Applications</h3>
+                <h2>{{ application_count|default:0 }}</h2>
+                <p>Applications submitted by you</p>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="card" style="padding: 25px; margin-top: 15px;">
+
+        <h3>Quick Actions</h3>
+        <p>Manage your placement activities.</p>
+
+        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+
+            <a href="{% url 'consultant_add_college' %}"
+               class="btn btn-primary">
+                + Add College
+            </a>
+
+            <a href="{% url 'consultant_colleges' %}"
+               class="btn btn-primary">
+                Manage Colleges
+            </a>
+
+            <a href="{% url 'consultant_add_student' %}"
+               class="btn btn-primary">
+                + Add Student
+            </a>
+
+            <a href="{% url 'consultant_students' %}"
+               class="btn btn-primary">
+                Student Database
+            </a>
+
+        </div>
+
+    </div>
+
+    <!-- Account Information -->
+    <div class="card" style="padding: 25px; margin-top: 25px;">
+
+        <h3>Organization Information</h3>
+
+        <p>
+            <strong>Organization:</strong>
+            {{ consultant.organization_name }}
+        </p>
+
+        <p>
+            <strong>Account Status:</strong>
+            {{ consultant.status }}
+        </p>
+
+    </div>
+
+</div>
+
+{% endblock %}

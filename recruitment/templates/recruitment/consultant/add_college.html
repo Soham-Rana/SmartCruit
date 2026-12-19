@@ -1,0 +1,24 @@
+
+{% extends 'recruitment/base.html' %}
+
+{% block content %}
+<div class="container">
+    <h1>Add College</h1>
+
+    <form method="POST">
+        {% csrf_token %}
+
+        <label>College Name</label>
+        <input type="text" name="college_name" required>
+
+        <label>Location</label>
+        <input type="text" name="location" required>
+
+        <button type="submit">Save College</button>
+    </form>
+
+    <a href="{% url 'consultant_colleges' %}">
+        Back to Colleges
+    </a>
+</div>
+{% endblock %}

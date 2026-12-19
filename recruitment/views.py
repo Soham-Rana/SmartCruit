@@ -1,85 +1,140 @@
 import csv
-from functools import wraps
-from django.http import HttpResponse
-from .models import (
-    Applicant, JobCategory, JobPosting, Application,
-    InterviewSlot, Interview, Notification
-)
-
-import os
-from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth import authenticate, login, logout
-from django.contrib.auth.decorators import login_required
-from django.contrib.auth.models import User
-from django.contrib import messages
-from django.utils import timezone
-from .models import Applicant, JobCategory, JobPosting, Application
-
-from datetime import date, timedelta
-from .models import (
-    Applicant, JobCategory, ImportBatch, JobPosting, Application,
-    InterviewSlot, Interview, Notification
-)
-from .services.extractor import extract_from_csv, extract_from_pdf, extract_from_url, parse_deadline
-from datetime import date, datetime, timedelta
-from .services.scheduler import run_auto_schedule_all
-
-
-from .services.email_service import send_decision_email, retry_failed_notification
-
 import mimetypes
+import os
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
+from functools import wraps
 from pathlib import Path
 
 from django.conf import settings
-from django.http import FileResponse, Http404, HttpResponse
+from django.contrib import messages
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Q
+from django.http import HttpResponse, FileResponse, Http404
+from django.shortcuts import render, redirect, get_object_or_404
+from django.utils import timezone
 
+from .models import (
+    Applicant,
+    JobCategory,
+    ImportBatch,
+    JobPosting,
+    Application,
+    InterviewSlot,
+    Interview,
+    Notification,
+    ConsultantProfile,
+    College,
+    BulkApplicationBatch,
+)
+
+from .services.extractor import (
+    extract_from_csv,
+    extract_from_pdf,
+    extract_from_url,
+    parse_deadline,
+)
+from .services.scheduler import run_auto_schedule_all
+from .services.email_service import (
+    send_decision_email,
+    retry_failed_notification,
+)
 from .services.resume_parser import parse_resume_file
 from .services.scheduling_rules import slot_contains_sunday
+
+import io
+import json
+from openpyxl import load_workbook
+from django.db import IntegrityError
 
 ALLOWED_RESUME_EXTS = {'.pdf', '.docx'}
 MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
 
-MOCK_JOBS = [
-    {
-        'id': 1, 'title': 'Python Backend Developer', 'company': 'TechNova Solutions',
-        'category': 'Software Engineering', 'deadline': '2026-12-30', 'status': 'OPEN',
-        'qualifications': 'B.Tech / MCA, Python, Django, REST APIs, PostgreSQL',
-        'description': 'Build scalable recruitment and automation pipelines using Django and Python.'
-    },
-    {
-        'id': 2, 'title': 'Data Analyst Intern', 'company': 'FinEdge Analytics',
-        'category': 'Data Science', 'deadline': '2026-12-25', 'status': 'OPEN',
-        'qualifications': 'B.Sc / B.Tech, SQL, Pandas, Power BI, Statistics',
-        'description': 'Analyze structured datasets, automate CSV reports, and build KPI dashboards.'
-    },
-    {
-        'id': 3, 'title': 'UI/UX Frontend Engineer', 'company': 'PixelCraft Labs',
-        'category': 'Design & Frontend', 'deadline': '2026-12-28', 'status': 'OPEN',
-        'qualifications': 'HTML5, CSS3, Modern JavaScript, Figma, Accessibility',
-        'description': 'Craft responsive web portals with smooth animations and clean design systems.'
-    },
-    {
-        'id': 4, 'title': 'Cloud DevOps Associate', 'company': 'SkyGrid Systems',
-        'category': 'Cloud & DevOps', 'deadline': '2026-12-22', 'status': 'OPEN',
-        'qualifications': 'Linux, Docker, GitHub Actions, AWS/Azure Fundamentals',
-        'description': 'Maintain CI/CD pipelines, container deployments, and automated monitoring.'
-    },
-]
 
+# ============================================================
+# COMMON HELPERS
+# ============================================================
 
 def validate_resume_file(uploaded_file):
     if not uploaded_file:
         return False, "Please upload your resume (.pdf or .docx)."
+
     ext = os.path.splitext(uploaded_file.name)[1].lower()
+
     if ext not in ALLOWED_RESUME_EXTS:
         return False, "Invalid file type. Only .pdf and .docx resumes are allowed."
+
     if uploaded_file.size > MAX_RESUME_SIZE_BYTES:
         return False, "Resume is too large. Maximum allowed size is 5 MB."
+
     return True, ""
 
 
+def parse_student_academic_data(request):
+    """
+    Validate optional student academic fields.
+    Returns (graduation_year, cgpa, backlogs, error_message).
+    """
+
+    graduation_year_raw = request.POST.get('graduation_year', '').strip()
+    cgpa_raw = request.POST.get('cgpa', '').strip()
+    backlogs_raw = request.POST.get('backlogs', '').strip()
+
+    graduation_year = None
+    cgpa = None
+    backlogs = None
+
+    if graduation_year_raw:
+        try:
+            graduation_year = int(graduation_year_raw)
+            if not 1900 <= graduation_year <= 2200:
+                return None, None, None, "Enter a valid graduation year."
+        except ValueError:
+            return None, None, None, "Graduation year must be a number."
+
+    if cgpa_raw:
+        try:
+            cgpa = Decimal(cgpa_raw)
+            if cgpa < 0 or cgpa > 10:
+                return None, None, None, "CGPA must be between 0 and 10."
+        except InvalidOperation:
+            return None, None, None, "Enter a valid CGPA."
+
+    if backlogs_raw:
+        try:
+            backlogs = int(backlogs_raw)
+            if backlogs < 0:
+                return None, None, None, "Backlogs cannot be negative."
+        except ValueError:
+            return None, None, None, "Backlogs must be a whole number."
+
+    return graduation_year, cgpa, backlogs, None
+
+
+def get_consultant_college_or_404(consultant, college_id):
+    """Only return a college owned by the logged-in consultant."""
+    return get_object_or_404(
+        College,
+        id=college_id,
+        consultant=consultant,
+    )
+
+
+# ============================================================
+# PUBLIC HOME AND CLIENT REGISTRATION
+# ============================================================
+
 def home(request):
-    return render(request, 'recruitment/home.html', {'portal': 'public'})
+    return render(
+        request,
+        'recruitment/home.html',
+        {'portal': 'public'},
+    )
 
 
 def register_view(request):
@@ -93,37 +148,56 @@ def register_view(request):
 
         if not all([name, phone, email, qualification, password]):
             messages.error(request, "Please fill in all required fields.")
-            return render(request, 'recruitment/auth/register.html', {'portal': 'public'})
+            return render(
+                request,
+                'recruitment/auth/register.html',
+                {'portal': 'public'},
+            )
 
-        if User.objects.filter(email__iexact=email).exists() or Applicant.objects.filter(email__iexact=email).exists():
-            messages.error(request, "An account with this email already exists. Please log in.")
-            return render(request, 'recruitment/auth/register.html', {'portal': 'public'})
+        if (
+            User.objects.filter(email__iexact=email).exists()
+            or Applicant.objects.filter(email__iexact=email).exists()
+        ):
+            messages.error(
+                request,
+                "An account with this email already exists. Please log in.",
+            )
+            return render(
+                request,
+                'recruitment/auth/register.html',
+                {'portal': 'public'},
+            )
 
         is_valid, err_msg = validate_resume_file(resume)
+
         if not is_valid:
             messages.error(request, err_msg)
-            return render(request, 'recruitment/auth/register.html', {'portal': 'public'})
+            return render(
+                request,
+                'recruitment/auth/register.html',
+                {'portal': 'public'},
+            )
 
-        user = User.objects.create_user(
-            username=email,
-            email=email,
-            password=password,
-            first_name=name
-        )
-        
-        applicant = Applicant.objects.create(
-            user=user,
-            name=name,
-            email=email,
-            phone=phone,
-            role='APPLICANT',
-            qualification=qualification,
-            resume_path=resume,
-            resume_mime_type=getattr(resume, 'content_type', ''),
-            resume_size_kb=max(1, resume.size // 1024),
-        )
+        with transaction.atomic():
+            user = User.objects.create_user(
+                username=email,
+                email=email,
+                password=password,
+                first_name=name,
+            )
 
-        # Parse the uploaded resume
+            applicant = Applicant.objects.create(
+                user=user,
+                name=name,
+                email=email,
+                phone=phone,
+                role='APPLICANT',
+                qualification=qualification,
+                resume_path=resume,
+                resume_mime_type=getattr(resume, 'content_type', ''),
+                resume_size_kb=max(1, resume.size // 1024),
+            )
+
         try:
             parsed = parse_resume_file(resume)
 
@@ -142,13 +216,191 @@ def register_view(request):
             applicant.save(update_fields=["resume_parse_status"])
             print(f"Resume parsing failed: {exc}")
 
-
         login(request, user)
-        messages.success(request, f"Welcome, {name}! Your profile and resume have been saved.")
+
+        messages.success(
+            request,
+            f"Welcome, {name}! Your profile and resume have been saved.",
+        )
         return redirect('client_jobs')
 
-    return render(request, 'recruitment/auth/register.html', {'portal': 'public'})
+    return render(
+        request,
+        'recruitment/auth/register.html',
+        {'portal': 'public'},
+    )
 
+
+# ============================================================
+# CONSULTANT REGISTRATION AND LOGIN
+# ============================================================
+
+def consultant_register(request):
+    if request.user.is_authenticated:
+        messages.info(
+            request,
+            "Please log out before registering another account.",
+        )
+        return redirect('home')
+
+    if request.method == 'POST':
+        organization_name = request.POST.get(
+            'organization_name', ''
+        ).strip()
+        contact_name = request.POST.get('contact_name', '').strip()
+        email = request.POST.get('email', '').strip().lower()
+        phone = request.POST.get('phone', '').strip()
+        password = request.POST.get('password', '')
+        confirm_password = request.POST.get('confirm_password', '')
+
+        if not all([
+            organization_name,
+            contact_name,
+            email,
+            phone,
+            password,
+            confirm_password,
+        ]):
+            messages.error(request, "Please complete all required fields.")
+
+        elif password != confirm_password:
+            messages.error(request, "Passwords do not match.")
+
+        elif (
+            User.objects.filter(email__iexact=email).exists()
+            or User.objects.filter(username__iexact=email).exists()
+            or Applicant.objects.filter(email__iexact=email).exists()
+        ):
+            messages.error(
+                request,
+                "An account with this email already exists.",
+            )
+
+        else:
+            try:
+                validate_password(password)
+
+                with transaction.atomic():
+                    user = User.objects.create_user(
+                        username=email,
+                        email=email,
+                        password=password,
+                        first_name=contact_name,
+                    )
+
+                    ConsultantProfile.objects.create(
+                        user=user,
+                        organization_name=organization_name,
+                        contact_phone=phone,
+                        status='PENDING',
+                    )
+
+                messages.success(
+                    request,
+                    "Registration submitted successfully! "
+                    "Your account is awaiting Admin approval.",
+                )
+                return redirect('consultant_login')
+
+            except ValidationError as exc:
+                for error in exc.messages:
+                    messages.error(request, error)
+
+            except Exception:
+                messages.error(
+                    request,
+                    "Registration could not be completed. Please try again.",
+                )
+
+    return render(
+        request,
+        'recruitment/consultant/register.html',
+        {'portal': 'consultant'},
+    )
+
+
+def consultant_login(request):
+    if request.user.is_authenticated:
+        if hasattr(request.user, 'consultant_profile'):
+            if request.user.consultant_profile.status == 'APPROVED':
+                return redirect('consultant_dashboard')
+
+            logout(request)
+
+        else:
+            messages.error(request, "Please use a Consultant account.")
+            return redirect('login')
+
+    if request.method == 'POST':
+        email = request.POST.get('email', '').strip().lower()
+        password = request.POST.get('password', '')
+
+        user_obj = User.objects.filter(email__iexact=email).first()
+
+        user = (
+            authenticate(
+                request,
+                username=user_obj.username,
+                password=password,
+            )
+            if user_obj else None
+        )
+
+        if user is None or not hasattr(user, 'consultant_profile'):
+            messages.error(
+                request,
+                "Invalid Consultant email or password.",
+            )
+            return redirect('consultant_login')
+
+        profile = user.consultant_profile
+
+        if profile.status == 'PENDING':
+            messages.warning(
+                request,
+                "Your account is awaiting Admin approval.",
+            )
+            return redirect('consultant_login')
+
+        if profile.status == 'REJECTED':
+            messages.error(
+                request,
+                "Your consultant registration was rejected.",
+            )
+            return redirect('consultant_login')
+
+        if profile.status == 'SUSPENDED':
+            messages.error(
+                request,
+                "Your Consultant account is suspended.",
+            )
+            return redirect('consultant_login')
+
+        if profile.status != 'APPROVED':
+            messages.error(
+                request,
+                "Your Consultant account is not approved.",
+            )
+            return redirect('consultant_login')
+
+        login(request, user)
+
+        messages.success(
+            request,
+            "Welcome to the Consultant Portal.",
+        )
+        return redirect('consultant_dashboard')
+
+    return render(
+        request,
+        'recruitment/consultant/login.html',
+        {'portal': 'consultant'},
+    )
+
+
+# ============================================================
+# GENERAL LOGIN AND LOGOUT
+# ============================================================
 
 def login_view(request):
     if request.method == 'POST':
@@ -160,28 +412,80 @@ def login_view(request):
             User.objects.filter(email__iexact=email).first()
             or User.objects.filter(username__iexact=email).first()
         )
-        user = authenticate(request, username=user_obj.username, password=password) if user_obj else None
+
+        user = (
+            authenticate(
+                request,
+                username=user_obj.username,
+                password=password,
+            )
+            if user_obj else None
+        )
 
         if user is None:
             messages.error(request, "Invalid email or password.")
-            return render(request, 'recruitment/auth/login.html', {'portal': 'public'})
+            return render(
+                request,
+                'recruitment/auth/login.html',
+                {'portal': 'public'},
+            )
+
+        if hasattr(user, 'consultant_profile'):
+            messages.error(
+                request,
+                "This is a Consultant account. Please use Consultant Login.",
+            )
+            return render(
+                request,
+                'recruitment/auth/login.html',
+                {'portal': 'public'},
+            )
 
         if login_role == 'admin':
             if not user.is_staff:
-                messages.error(request, "Access denied. This account does not have Admin privileges.")
-                return render(request, 'recruitment/auth/login.html', {'portal': 'public'})
+                messages.error(
+                    request,
+                    "Access denied. This account does not have Admin privileges.",
+                )
+                return render(
+                    request,
+                    'recruitment/auth/login.html',
+                    {'portal': 'public'},
+                )
+
             login(request, user)
-            messages.success(request, f"Welcome back, Admin ({user.username})!")
+
+            messages.success(
+                request,
+                f"Welcome back, Admin ({user.username})!",
+            )
             return redirect('admin_dashboard')
+
         else:
             if user.is_staff and not hasattr(user, 'applicant_profile'):
-                messages.error(request, "This is an Admin account. Please switch to the Admin Login tab.")
-                return render(request, 'recruitment/auth/login.html', {'portal': 'public'})
+                messages.error(
+                    request,
+                    "This is an Admin account. Please switch to the Admin Login tab.",
+                )
+                return render(
+                    request,
+                    'recruitment/auth/login.html',
+                    {'portal': 'public'},
+                )
+
             login(request, user)
-            messages.success(request, f"Welcome back, {user.first_name or user.username}!")
+
+            messages.success(
+                request,
+                f"Welcome back, {user.first_name or user.username}!",
+            )
             return redirect('client_jobs')
 
-    return render(request, 'recruitment/auth/login.html', {'portal': 'public'})
+    return render(
+        request,
+        'recruitment/auth/login.html',
+        {'portal': 'public'},
+    )
 
 
 def logout_view(request):
@@ -190,13 +494,19 @@ def logout_view(request):
     return redirect('home')
 
 
+# ============================================================
+# CLIENT PORTAL
+# ============================================================
 
 def client_jobs(request):
     today = timezone.localdate()
 
     jobs = (
         JobPosting.objects
-        .filter(status='OPEN', application_deadline__gte=today)
+        .filter(
+            status='OPEN',
+            application_deadline__gte=today,
+        )
         .select_related('category')
         .order_by('application_deadline')
     )
@@ -211,7 +521,10 @@ def client_jobs(request):
     applied_job_ids = set()
     rejected_job_ids = set()
 
-    if request.user.is_authenticated and hasattr(request.user, 'applicant_profile'):
+    if (
+        request.user.is_authenticated
+        and hasattr(request.user, 'applicant_profile')
+    ):
         applicant = request.user.applicant_profile
 
         applied_job_ids = set(
@@ -224,56 +537,87 @@ def client_jobs(request):
             Application.objects
             .filter(
                 applicant=applicant,
-                application_status='REJECTED'
+                application_status='REJECTED',
             )
             .values_list('job_id', flat=True)
         )
 
-    return render(request, 'recruitment/client/job_list.html', {
-        'portal': 'client',
-        'jobs': jobs,
-        'categories': categories,
-        'applied_job_ids': applied_job_ids,
-        'rejected_job_ids': rejected_job_ids,
-    })
-
+    return render(
+        request,
+        'recruitment/client/job_list.html',
+        {
+            'portal': 'client',
+            'jobs': jobs,
+            'categories': categories,
+            'applied_job_ids': applied_job_ids,
+            'rejected_job_ids': rejected_job_ids,
+        },
+    )
 
 
 @login_required(login_url='login')
 def client_apply(request, job_id):
     if not hasattr(request.user, 'applicant_profile'):
-        messages.error(request, "Please log in with an Applicant account to apply for jobs.")
+        messages.error(
+            request,
+            "Please log in with an Applicant account to apply for jobs.",
+        )
         return redirect('client_jobs')
 
     applicant = request.user.applicant_profile
-    job = get_object_or_404(JobPosting.objects.select_related('category'), job_id=job_id)
 
-    # Enforce active status & application deadline
-    if job.status != 'OPEN' or job.application_deadline < timezone.localdate():
-        messages.error(request, "Sorry, this job posting is closed or its deadline has passed.")
+    job = get_object_or_404(
+        JobPosting.objects.select_related('category'),
+        job_id=job_id,
+    )
+
+    if (
+        job.status != 'OPEN'
+        or job.application_deadline < timezone.localdate()
+    ):
+        messages.error(
+            request,
+            "Sorry, this job posting is closed or its deadline has passed.",
+        )
         return redirect('client_jobs')
 
-    # Prevent duplicate applications to the same job
-    if Application.objects.filter(applicant=applicant, job=job).exists():
-        messages.info(request, f"You have already applied for {job.job_title}.")
+    if Application.objects.filter(
+        applicant=applicant,
+        job=job,
+    ).exists():
+        messages.info(
+            request,
+            f"You have already applied for {job.job_title}.",
+        )
         return redirect('client_tracker')
 
     if request.method == 'POST':
         new_resume = request.FILES.get('resume')
+
         if new_resume:
             is_valid, err_msg = validate_resume_file(new_resume)
+
             if not is_valid:
                 messages.error(request, err_msg)
-                return render(request, 'recruitment/client/apply.html', {
-                    'portal': 'client', 'job': job, 'applicant': applicant
-                })
-            
+                return render(
+                    request,
+                    'recruitment/client/apply.html',
+                    {
+                        'portal': 'client',
+                        'job': job,
+                        'applicant': applicant,
+                    },
+                )
+
             applicant.resume_path = new_resume
             applicant.resume_mime_type = getattr(
-                new_resume, 'content_type', ''
+                new_resume,
+                'content_type',
+                '',
             )
             applicant.resume_size_kb = max(
-                1, new_resume.size // 1024
+                1,
+                new_resume.size // 1024,
             )
 
             try:
@@ -291,38 +635,70 @@ def client_apply(request, job_id):
 
             applicant.save()
 
+        if not applicant.resume_path:
+            messages.error(
+                request,
+                "Please upload a resume before submitting your application.",
+            )
+            return render(
+                request,
+                'recruitment/client/apply.html',
+                {
+                    'portal': 'client',
+                    'job': job,
+                    'applicant': applicant,
+                },
+            )
 
         Application.objects.create(
             applicant=applicant,
             job=job,
             application_status='APPLIED',
         )
-        messages.success(request, f"Application submitted for {job.job_title} at {job.company_name}!")
+
+        messages.success(
+            request,
+            f"Application submitted for {job.job_title} at {job.company_name}!",
+        )
         return redirect('client_tracker')
 
-    return render(request, 'recruitment/client/apply.html', {
-        'portal': 'client',
-        'job': job,
-        'applicant': applicant,
-    })
+    return render(
+        request,
+        'recruitment/client/apply.html',
+        {
+            'portal': 'client',
+            'job': job,
+            'applicant': applicant,
+        },
+    )
 
 
 @login_required(login_url='login')
 def client_tracker(request):
     if not hasattr(request.user, 'applicant_profile'):
-        messages.error(request, "Please log in with an Applicant account to view your Status Tracker.")
+        messages.error(
+            request,
+            "Please log in with an Applicant account to view your Status Tracker.",
+        )
         return redirect('client_jobs')
 
     applicant = request.user.applicant_profile
+
     apps = (
         Application.objects
         .filter(applicant=applicant)
-        .select_related('job', 'job__category', 'interview', 'interview__slot')
+        .select_related(
+            'job',
+            'job__category',
+            'interview',
+            'interview__slot',
+        )
         .prefetch_related('notifications')
         .order_by('-applied_at')
     )
 
     tracked_apps = []
+
     for app in apps:
         interview = getattr(app, 'interview', None)
         latest_notif = app.notifications.order_by('-sent_at').first()
@@ -337,9 +713,15 @@ def client_tracker(request):
             step = 1
 
         if interview and interview.slot:
-            start = interview.slot.start_time.strftime('%d %b %Y • %I:%M %p')
+            start = interview.slot.start_time.strftime(
+                '%d %b %Y • %I:%M %p'
+            )
             end = interview.slot.end_time.strftime('%I:%M %p')
-            slot_text = f"{start} – {end} ({interview.get_interview_status_display()})"
+
+            slot_text = (
+                f"{start} – {end} "
+                f"({interview.get_interview_status_display()})"
+            )
         else:
             slot_text = "Awaiting interview slot assignment"
 
@@ -350,114 +732,724 @@ def client_tracker(request):
             'latest_notif': latest_notif,
         })
 
-    return render(request, 'recruitment/client/status_tracker.html', {
-        'portal': 'client',
-        'tracked_apps': tracked_apps,
-    })
+    return render(
+        request,
+        'recruitment/client/status_tracker.html',
+        {
+            'portal': 'client',
+            'tracked_apps': tracked_apps,
+        },
+    )
+
+
+# ============================================================
+# ADMIN ACCESS CONTROL AND CONSULTANT APPROVAL
+# ============================================================
 
 def admin_required(view_func):
     @wraps(view_func)
     def _wrapped(request, *args, **kwargs):
         if not request.user.is_authenticated:
-            messages.error(request, "Please log in with an Admin account to access the Admin Portal.")
+            messages.error(
+                request,
+                "Please log in with an Admin account to access the Admin Portal.",
+            )
             return redirect('login')
+
         if not request.user.is_staff:
-            messages.error(request, "Access denied. Admin privileges are required.")
+            messages.error(
+                request,
+                "Access denied. Admin privileges are required.",
+            )
             return redirect('client_jobs')
+
         return view_func(request, *args, **kwargs)
+
     return _wrapped
 
 
 @admin_required
+def admin_consultants(request):
+    if request.method == 'POST':
+        profile_id = request.POST.get('profile_id')
+        decision = request.POST.get('decision')
+
+        if decision not in ('APPROVED', 'REJECTED', 'SUSPENDED'):
+            messages.error(request, "Invalid approval action.")
+            return redirect('admin_consultants')
+
+        profile = get_object_or_404(
+            ConsultantProfile,
+            id=profile_id,
+        )
+
+        profile.status = decision
+        profile.save(update_fields=['status'])
+
+        messages.success(
+            request,
+            f"{profile.organization_name} status updated to {decision}.",
+        )
+
+        return redirect('admin_consultants')
+
+    consultants = (
+        ConsultantProfile.objects
+        .select_related('user')
+        .order_by('-created_at')
+    )
+
+    return render(
+        request,
+        'recruitment/admin_portal/consultants.html',
+        {
+            'portal': 'admin',
+            'consultants': consultants,
+        },
+    )
+
+
+# ============================================================
+# CONSULTANT ACCESS CONTROL
+# ============================================================
+
+def consultant_required(view_func):
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            messages.error(
+                request,
+                "Please log in as a Consultant.",
+            )
+            return redirect('consultant_login')
+
+        if not hasattr(request.user, 'consultant_profile'):
+            messages.error(
+                request,
+                "Consultant account required.",
+            )
+            return redirect('login')
+
+        if request.user.consultant_profile.status != 'APPROVED':
+            logout(request)
+            messages.error(
+                request,
+                "Your Consultant account is not approved.",
+            )
+            return redirect('consultant_login')
+
+        return view_func(request, *args, **kwargs)
+
+    return _wrapped
+
+
+# ============================================================
+# CONSULTANT DASHBOARD
+# ============================================================
+
+@consultant_required
+def consultant_dashboard(request):
+    consultant = request.user.consultant_profile
+
+    colleges = College.objects.filter(
+        consultant=consultant,
+    )
+
+    students_count = Applicant.objects.filter(
+        college__consultant=consultant,
+    ).count()
+
+    applications_count = Application.objects.filter(
+        submitted_by_consultant=consultant,
+    ).count()
+
+    batches_count = BulkApplicationBatch.objects.filter(
+        consultant=consultant,
+    ).count()
+
+    return render(
+        request,
+        'recruitment/consultant/dashboard.html',
+        {
+            'portal': 'consultant',
+            'consultant': consultant,
+            'colleges': colleges,
+            'college_count': colleges.count(),
+            'student_count': students_count,
+            'application_count': applications_count,
+            'batches_count': batches_count,
+        },
+    )
+
+
+# ============================================================
+# CONSULTANT COLLEGE MANAGEMENT
+# ============================================================
+
+@consultant_required
+def consultant_colleges(request):
+    consultant = request.user.consultant_profile
+
+    colleges = (
+        College.objects
+        .filter(consultant=consultant)
+        .order_by('college_name')
+    )
+
+    return render(
+        request,
+        'recruitment/consultant/colleges.html',
+        {
+            'portal': 'consultant',
+            'consultant': consultant,
+            'colleges': colleges,
+        },
+    )
+
+
+@consultant_required
+def consultant_add_college(request):
+    consultant = request.user.consultant_profile
+
+    if request.method == 'POST':
+        college_name = request.POST.get('college_name', '').strip()
+        location = request.POST.get('location', '').strip()
+
+        if not college_name:
+            messages.error(request, "College name is required.")
+
+        elif College.objects.filter(
+            consultant=consultant,
+            college_name__iexact=college_name,
+        ).exists():
+            messages.error(
+                request,
+                "You have already added a college with this name.",
+            )
+
+        else:
+            College.objects.create(
+                consultant=consultant,
+                college_name=college_name,
+                location=location,
+            )
+
+            messages.success(
+                request,
+                f"{college_name} was added successfully.",
+            )
+            return redirect('consultant_colleges')
+
+    return render(
+        request,
+        'recruitment/consultant/add_college.html',
+        {'portal': 'consultant'},
+    )
+
+
+# ============================================================
+# CONSULTANT STUDENT MANAGEMENT
+# ============================================================
+
+
+@consultant_required
+def consultant_students(request):
+    consultant = request.user.consultant_profile
+
+    colleges = College.objects.filter(
+        consultant=consultant
+    ).order_by('college_name')
+
+    students = (
+        Applicant.objects
+        .filter(college__consultant=consultant)
+        .select_related('college')
+        .order_by('name')
+    )
+
+    search_query = request.GET.get('q', '').strip()
+    selected_college = request.GET.get('college', '').strip()
+
+    if search_query:
+        students = students.filter(
+            Q(name__icontains=search_query)
+            | Q(email__icontains=search_query)
+            | Q(student_id__icontains=search_query)
+            | Q(department__icontains=search_query)
+        )
+
+    if selected_college:
+        if selected_college.isdigit():
+            students = students.filter(
+                college_id=int(selected_college)
+            )
+        else:
+            students = students.none()
+
+    student_count = students.count()
+
+    return render(
+        request,
+        'recruitment/consultant/students.html',
+        {
+            'portal': 'consultant',
+            'students': students,
+            'colleges': colleges,
+            'student_count': student_count,
+            'search_query': search_query,
+            'selected_college': selected_college,
+        },
+    )
+
+
+@consultant_required
+def consultant_add_student(request):
+    consultant = request.user.consultant_profile
+
+    colleges = College.objects.filter(
+        consultant=consultant,
+    ).order_by('college_name')
+
+    if request.method == 'POST':
+        name = request.POST.get('name', '').strip()
+        email = request.POST.get('email', '').strip().lower()
+        phone = request.POST.get('phone', '').strip()
+        qualification = request.POST.get('qualification', '').strip()
+        degree = request.POST.get('degree', '').strip()
+        student_id = request.POST.get('student_id', '').strip()
+        department = request.POST.get('department', '').strip()
+        skills_raw = request.POST.get('skills', '').strip()
+        college_id = request.POST.get('college', '').strip()
+
+        graduation_year, cgpa, backlogs, academic_error = (
+            parse_student_academic_data(request)
+        )
+
+        college = None
+
+        if college_id:
+            college = get_object_or_404(
+                College,
+                id=college_id,
+                consultant=consultant,
+            )
+
+        if not all([name, email, phone, qualification, college]):
+            messages.error(
+                request,
+                "Name, email, phone, qualification and college are required.",
+            )
+
+        elif Applicant.objects.filter(email__iexact=email).exists():
+            messages.error(
+                request,
+                "A student with this email already exists in the system.",
+            )
+
+        elif academic_error:
+            messages.error(request, academic_error)
+
+        else:
+            skills = [
+                skill.strip()
+                for skill in skills_raw.split(',')
+                if skill.strip()
+            ]
+
+            Applicant.objects.create(
+                user=None,
+                name=name,
+                email=email,
+                phone=phone,
+                role='APPLICANT',
+                qualification=qualification,
+                degree=degree,
+                college=college,
+                student_id=student_id,
+                department=department,
+                graduation_year=graduation_year,
+                cgpa=cgpa,
+                backlogs=backlogs,
+                skills=skills,
+            )
+
+            messages.success(
+                request,
+                f"Student record for {name} was created successfully.",
+            )
+            return redirect('consultant_students')
+
+    return render(
+        request,
+        'recruitment/consultant/add_student.html',
+        {
+            'portal': 'consultant',
+            'colleges': colleges,
+        },
+    )
+
+
+@consultant_required
+def consultant_student_detail(request, applicant_id):
+    consultant = request.user.consultant_profile
+
+    student = get_object_or_404(
+        Applicant.objects.select_related('college'),
+        applicant_id=applicant_id,
+        college__consultant=consultant,
+    )
+
+    applications = (
+        Application.objects
+        .filter(applicant=student)
+        .select_related('job', 'job__category')
+        .order_by('-applied_at')
+    )
+
+    return render(
+        request,
+        'recruitment/consultant/student_detail.html',
+        {
+            'portal': 'consultant',
+            'student': student,
+            'applications': applications,
+        },
+    )
+
+
+@consultant_required
+def consultant_edit_student(request, applicant_id):
+    consultant = request.user.consultant_profile
+
+    student = get_object_or_404(
+        Applicant,
+        applicant_id=applicant_id,
+        college__consultant=consultant,
+    )
+
+    colleges = College.objects.filter(
+        consultant=consultant,
+    ).order_by('college_name')
+
+    if request.method == 'POST':
+        name = request.POST.get('name', '').strip()
+        email = request.POST.get('email', '').strip().lower()
+        phone = request.POST.get('phone', '').strip()
+        qualification = request.POST.get('qualification', '').strip()
+        degree = request.POST.get('degree', '').strip()
+        student_id = request.POST.get('student_id', '').strip()
+        department = request.POST.get('department', '').strip()
+        skills_raw = request.POST.get('skills', '').strip()
+        college_id = request.POST.get('college', '').strip()
+
+        graduation_year, cgpa, backlogs, academic_error = (
+            parse_student_academic_data(request)
+        )
+
+        college = None
+
+        if college_id:
+            college = get_object_or_404(
+                College,
+                id=college_id,
+                consultant=consultant,
+            )
+
+        duplicate_email = Applicant.objects.filter(
+            email__iexact=email,
+        ).exclude(
+            applicant_id=student.applicant_id,
+        ).exists()
+
+        if not all([name, email, phone, qualification, college]):
+            messages.error(
+                request,
+                "Name, email, phone, qualification and college are required.",
+            )
+
+        elif duplicate_email:
+            messages.error(
+                request,
+                "Another student record already uses this email.",
+            )
+
+        elif academic_error:
+            messages.error(request, academic_error)
+
+        else:
+            student.name = name
+            student.email = email
+            student.phone = phone
+            student.qualification = qualification
+            student.degree = degree
+            student.student_id = student_id
+            student.department = department
+            student.college = college
+            student.graduation_year = graduation_year
+            student.cgpa = cgpa
+            student.backlogs = backlogs
+            student.skills = [
+                skill.strip()
+                for skill in skills_raw.split(',')
+                if skill.strip()
+            ]
+
+            try:
+                student.full_clean()
+                student.save()
+
+                messages.success(
+                    request,
+                    f"{student.name}'s record was updated successfully.",
+                )
+                return redirect(
+                    'consultant_student_detail',
+                    applicant_id=student.applicant_id,
+                )
+
+            except ValidationError as exc:
+                for field_errors in exc.message_dict.values():
+                    for error in field_errors:
+                        messages.error(request, error)
+
+    return render(
+        request,
+        'recruitment/consultant/edit_student.html',
+        {
+            'portal': 'consultant',
+            'student': student,
+            'colleges': colleges,
+        },
+    )
+
+
+@consultant_required
+def consultant_delete_student(request, applicant_id):
+    consultant = request.user.consultant_profile
+
+    student = get_object_or_404(
+        Applicant,
+        applicant_id=applicant_id,
+        college__consultant=consultant,
+    )
+
+    if request.method != 'POST':
+        return redirect(
+            'consultant_student_detail',
+            applicant_id=student.applicant_id,
+        )
+
+    # Preserve application history. Deleting an applicant with applications
+    # could destroy recruitment records through cascading deletion.
+    if Application.objects.filter(applicant=student).exists():
+        messages.error(
+            request,
+            "This student has application history and cannot be deleted. "
+            "Keep the record to preserve recruitment history.",
+        )
+        return redirect(
+            'consultant_student_detail',
+            applicant_id=student.applicant_id,
+        )
+
+    student_name = student.name
+    student.delete()
+
+    messages.success(
+        request,
+        f"Student record for {student_name} was deleted.",
+    )
+    return redirect('consultant_students')
+
+
+# ============================================================
+# ADMIN DASHBOARD
+# ============================================================
+
+@admin_required
 def admin_dashboard(request):
     today = timezone.localdate()
-    active_jobs_count = JobPosting.objects.filter(status='OPEN', application_deadline__gte=today).count()
+
+    active_jobs_count = JobPosting.objects.filter(
+        status='OPEN',
+        application_deadline__gte=today,
+    ).count()
+
     categories_count = JobCategory.objects.count()
     total_apps_count = Application.objects.count()
-    today_apps_count = Application.objects.filter(applied_at__date=today).count()
-    scheduled_count = Interview.objects.exclude(interview_status='CANCELLED').count()
-    selected_count = Application.objects.filter(application_status='SELECTED').count()
-    failed_emails_count = Notification.objects.filter(email_status='FAILED').count()
 
-    return render(request, 'recruitment/admin_portal/dashboard.html', {
-        'portal': 'admin',
-        'active_jobs_count': active_jobs_count,
-        'categories_count': categories_count,
-        'total_apps_count': total_apps_count,
-        'today_apps_count': today_apps_count,
-        'scheduled_count': scheduled_count,
-        'selected_count': selected_count,
-        'failed_emails_count': failed_emails_count,
-    })
+    today_apps_count = Application.objects.filter(
+        applied_at__date=today,
+    ).count()
 
+    scheduled_count = Interview.objects.exclude(
+        interview_status='CANCELLED',
+    ).count()
+
+    selected_count = Application.objects.filter(
+        application_status='SELECTED',
+    ).count()
+
+    failed_emails_count = Notification.objects.filter(
+        email_status='FAILED',
+    ).count()
+
+    return render(
+        request,
+        'recruitment/admin_portal/dashboard.html',
+        {
+            'portal': 'admin',
+            'active_jobs_count': active_jobs_count,
+            'categories_count': categories_count,
+            'total_apps_count': total_apps_count,
+            'today_apps_count': today_apps_count,
+            'scheduled_count': scheduled_count,
+            'selected_count': selected_count,
+            'failed_emails_count': failed_emails_count,
+        },
+    )
+
+
+# ============================================================
+# ADMIN CSV EXPORTS
+# ============================================================
 
 @admin_required
 def export_schedule_csv(request):
     response = HttpResponse(content_type='text/csv')
-    response['Content-Disposition'] = 'attachment; filename="interview_schedule_report.csv"'
+    response['Content-Disposition'] = (
+        'attachment; filename="interview_schedule_report.csv"'
+    )
+
     writer = csv.writer(response)
+
     writer.writerow([
-        'Interview ID', 'Applicant Name', 'Email', 'Phone',
-        'Job Title', 'Company', 'Category', 'Slot Start', 'Slot End', 'Mode', 'Status'
+        'Interview ID',
+        'Applicant Name',
+        'Email',
+        'Phone',
+        'Job Title',
+        'Company',
+        'Category',
+        'Slot Start',
+        'Slot End',
+        'Mode',
+        'Status',
     ])
 
-    interviews = Interview.objects.select_related(
-        'application__applicant', 'application__job__category', 'slot'
-    ).order_by('slot__start_time')
+    interviews = (
+        Interview.objects
+        .select_related(
+            'application__applicant',
+            'application__job__category',
+            'slot',
+        )
+        .order_by('slot__start_time')
+    )
 
     for iv in interviews:
         app = iv.application
+
         writer.writerow([
-            iv.interview_id, app.applicant.name, app.applicant.email, app.applicant.phone,
-            app.job.job_title, app.job.company_name, app.job.category.category_name,
+            iv.interview_id,
+            app.applicant.name,
+            app.applicant.email,
+            app.applicant.phone,
+            app.job.job_title,
+            app.job.company_name,
+            app.job.category.category_name,
             iv.slot.start_time.strftime('%Y-%m-%d %H:%M'),
             iv.slot.end_time.strftime('%Y-%m-%d %H:%M'),
-            iv.scheduling_mode, iv.interview_status,
+            iv.scheduling_mode,
+            iv.interview_status,
         ])
+
     return response
 
 
 @admin_required
 def export_selected_csv(request):
     response = HttpResponse(content_type='text/csv')
-    response['Content-Disposition'] = 'attachment; filename="selected_candidates_report.csv"'
+    response['Content-Disposition'] = (
+        'attachment; filename="selected_candidates_report.csv"'
+    )
+
     writer = csv.writer(response)
+
     writer.writerow([
-        'Application ID', 'Applicant Name', 'Email', 'Phone',
-        'Qualification', 'Job Title', 'Company', 'Category', 'Selected At'
+        'Application ID',
+        'Applicant Name',
+        'Email',
+        'Phone',
+        'Qualification',
+        'Job Title',
+        'Company',
+        'Category',
+        'Selected At',
     ])
 
-    selected_apps = Application.objects.filter(application_status='SELECTED').select_related(
-        'applicant', 'job__category'
-    ).order_by('-status_updated_at')
+    selected_apps = (
+        Application.objects
+        .filter(application_status='SELECTED')
+        .select_related('applicant', 'job__category')
+        .order_by('-status_updated_at')
+    )
 
     for app in selected_apps:
         writer.writerow([
-            app.application_id, app.applicant.name, app.applicant.email, app.applicant.phone,
-            app.applicant.qualification, app.job.job_title, app.job.company_name,
-            app.job.category.category_name, app.status_updated_at.strftime('%Y-%m-%d %H:%M'),
+            app.application_id,
+            app.applicant.name,
+            app.applicant.email,
+            app.applicant.phone,
+            app.applicant.qualification,
+            app.job.job_title,
+            app.job.company_name,
+            app.job.category.category_name,
+            app.status_updated_at.strftime('%Y-%m-%d %H:%M'),
         ])
+
     return response
 
 
+# ============================================================
+# ADMIN JOB IMPORT
+# ============================================================
+
 def _annotate_duplicates(rows):
     existing_keys = {
-        (j.company_name.strip().lower(), j.job_title.strip().lower(), j.application_deadline.isoformat())
-        for j in JobPosting.objects.only('company_name', 'job_title', 'application_deadline')
+        (
+            job.company_name.strip().lower(),
+            job.job_title.strip().lower(),
+            job.application_deadline.isoformat(),
+        )
+        for job in JobPosting.objects.only(
+            'company_name',
+            'job_title',
+            'application_deadline',
+        )
     }
+
     seen_in_batch = set()
     annotated = []
+
     for row in rows:
         key = (
             row['company_name'].strip().lower(),
             row['job_title'].strip().lower(),
             row['application_deadline'],
         )
-        is_dup = key in existing_keys or key in seen_in_batch
+
+        is_duplicate = (
+            key in existing_keys
+            or key in seen_in_batch
+        )
+
         seen_in_batch.add(key)
+
         row_copy = dict(row)
-        row_copy['is_duplicate'] = is_dup
+        row_copy['is_duplicate'] = is_duplicate
         annotated.append(row_copy)
+
     return annotated
 
 
@@ -473,27 +1465,48 @@ def admin_import(request):
         try:
             if source_type == 'CSV':
                 uploaded_file = request.FILES.get('csv_file')
+
                 if not uploaded_file:
-                    messages.error(request, "Please select a CSV file to upload.")
+                    messages.error(
+                        request,
+                        "Please select a CSV file to upload.",
+                    )
                     return redirect('admin_import')
+
                 source_name = uploaded_file.name
                 extracted = extract_from_csv(uploaded_file)
 
             elif source_type == 'PDF':
                 uploaded_file = request.FILES.get('pdf_file')
+
                 if not uploaded_file:
-                    messages.error(request, "Please select a PDF file to upload.")
+                    messages.error(
+                        request,
+                        "Please select a PDF file to upload.",
+                    )
                     return redirect('admin_import')
+
                 source_name = uploaded_file.name
                 extracted = extract_from_pdf(uploaded_file)
 
             elif source_type == 'URL':
-                source_url = request.POST.get('source_url', '').strip()
+                source_url = request.POST.get(
+                    'source_url', ''
+                ).strip()
+
                 if not source_url:
-                    messages.error(request, "Please enter a valid webpage URL to scrape.")
+                    messages.error(
+                        request,
+                        "Please enter a valid webpage URL to scrape.",
+                    )
                     return redirect('admin_import')
+
                 source_name = source_url[:250]
                 extracted = extract_from_url(source_url)
+
+            else:
+                messages.error(request, "Unsupported import source.")
+                return redirect('admin_import')
 
         except Exception as exc:
             ImportBatch.objects.create(
@@ -503,11 +1516,19 @@ def admin_import(request):
                 file_type=source_type,
                 import_status='FAILED',
             )
-            messages.error(request, f"Extraction failed: {exc}")
+
+            messages.error(
+                request,
+                f"Extraction failed: {exc}",
+            )
             return redirect('admin_import')
 
         if not extracted:
-            messages.warning(request, "No job records could be extracted from that source. Try the sample CSV or Demo Job Board URL.")
+            messages.warning(
+                request,
+                "No job records could be extracted from that source. "
+                "Try the sample CSV or Demo Job Board URL.",
+            )
             return redirect('admin_import')
 
         batch = ImportBatch.objects.create(
@@ -520,35 +1541,66 @@ def admin_import(request):
         )
 
         annotated = _annotate_duplicates(extracted)
+
         request.session['import_preview'] = {
             'batch_id': batch.batch_id,
             'rows': annotated,
         }
-        new_count = sum(1 for r in annotated if not r['is_duplicate'])
-        dup_count = sum(1 for r in annotated if r['is_duplicate'])
+
+        new_count = sum(
+            1 for row in annotated
+            if not row['is_duplicate']
+        )
+
+        duplicate_count = sum(
+            1 for row in annotated
+            if row['is_duplicate']
+        )
+
         messages.success(
             request,
-            f"Extracted {len(annotated)} jobs ({new_count} new, {dup_count} duplicate). Review below and click Confirm & Publish."
+            f"Extracted {len(annotated)} jobs "
+            f"({new_count} new, {duplicate_count} duplicate). "
+            "Review below and click Confirm & Publish.",
         )
+
         return redirect('admin_import')
 
     preview_data = request.session.get('import_preview')
     preview_rows = preview_data['rows'] if preview_data else []
-    new_count = sum(1 for r in preview_rows if not r['is_duplicate'])
-    dup_count = sum(1 for r in preview_rows if r['is_duplicate'])
-    batches = ImportBatch.objects.select_related('admin').order_by('-uploaded_at')[:10]
+
+    new_count = sum(
+        1 for row in preview_rows
+        if not row['is_duplicate']
+    )
+
+    duplicate_count = sum(
+        1 for row in preview_rows
+        if row['is_duplicate']
+    )
+
+    batches = (
+        ImportBatch.objects
+        .select_related('admin')
+        .order_by('-uploaded_at')[:10]
+    )
+
     categories = JobCategory.objects.order_by('category_name')
     demo_url = request.build_absolute_uri('/demo-job-board/')
 
-    return render(request, 'recruitment/admin_portal/import_jobs.html', {
-        'portal': 'admin',
-        'preview_rows': preview_rows,
-        'new_count': new_count,
-        'dup_count': dup_count,
-        'batches': batches,
-        'categories': categories,
-        'demo_url': demo_url,
-    })
+    return render(
+        request,
+        'recruitment/admin_portal/import_jobs.html',
+        {
+            'portal': 'admin',
+            'preview_rows': preview_rows,
+            'new_count': new_count,
+            'dup_count': duplicate_count,
+            'batches': batches,
+            'categories': categories,
+            'demo_url': demo_url,
+        },
+    )
 
 
 @admin_required
@@ -557,17 +1609,24 @@ def admin_import_confirm(request):
         return redirect('admin_import')
 
     preview_data = request.session.get('import_preview')
+
     if not preview_data:
-        messages.warning(request, "No pending preview to publish.")
+        messages.warning(
+            request,
+            "No pending preview to publish.",
+        )
         return redirect('admin_import')
 
-    batch = ImportBatch.objects.filter(batch_id=preview_data['batch_id']).first()
+    batch = ImportBatch.objects.filter(
+        batch_id=preview_data['batch_id'],
+    ).first()
+
     titles = request.POST.getlist('job_title')
     companies = request.POST.getlist('company_name')
-    cats = request.POST.getlist('category')
+    categories = request.POST.getlist('category')
     deadlines = request.POST.getlist('application_deadline')
-    descs = request.POST.getlist('description')
-    quals = request.POST.getlist('qualifications')
+    descriptions = request.POST.getlist('description')
+    qualifications = request.POST.getlist('qualifications')
 
     imported_count = 0
     skipped_count = 0
@@ -575,37 +1634,72 @@ def admin_import_confirm(request):
     for i in range(len(titles)):
         title = titles[i].strip()
         company = companies[i].strip()
-        cat_name = cats[i].strip() or 'Software Engineering'
-        deadline_str = parse_deadline(deadlines[i])
-        desc = descs[i].strip() if i < len(descs) else ''
-        qual = quals[i].strip() if i < len(quals) else ''
 
-        if not title or not company:
+        category_name = (
+            categories[i].strip()
+            if i < len(categories)
+            else ''
+        ) or 'Software Engineering'
+
+        deadline_raw = (
+            deadlines[i]
+            if i < len(deadlines)
+            else ''
+        )
+
+        try:
+            deadline = parse_deadline(deadline_raw)
+        except Exception:
             skipped_count += 1
             continue
 
-        # Final duplicate guard before DB insert
+        description = (
+            descriptions[i].strip()
+            if i < len(descriptions)
+            else ''
+        )
+
+        qualification = (
+            qualifications[i].strip()
+            if i < len(qualifications)
+            else ''
+        )
+
+        if not title or not company or not deadline:
+            skipped_count += 1
+            continue
+
         exists = JobPosting.objects.filter(
             company_name__iexact=company,
             job_title__iexact=title,
-            application_deadline=deadline_str,
+            application_deadline=deadline,
         ).exists()
 
         if exists:
             skipped_count += 1
             continue
 
-        category_obj, _ = JobCategory.objects.get_or_create(category_name=cat_name)
+        category_obj, _ = JobCategory.objects.get_or_create(
+            category_name=category_name,
+        )
+
         JobPosting.objects.create(
             category=category_obj,
             batch=batch,
             company_name=company,
             job_title=title,
-            description=desc or f"Role for {title} at {company}.",
-            qualifications=qual or "Relevant skills & qualification",
-            application_deadline=deadline_str,
+            description=(
+                description
+                or f"Role for {title} at {company}."
+            ),
+            qualifications=(
+                qualification
+                or "Relevant skills & qualification"
+            ),
+            application_deadline=deadline,
             status='OPEN',
         )
+
         imported_count += 1
 
     if batch:
@@ -615,18 +1709,28 @@ def admin_import_confirm(request):
         batch.save()
 
     request.session.pop('import_preview', None)
+
     messages.success(
         request,
-        f"Published {imported_count} new job(s) to the live Job Board! ({skipped_count} duplicate(s) skipped.)"
+        f"Published {imported_count} new job(s) to the live Job Board! "
+        f"({skipped_count} duplicate or invalid record(s) skipped.)",
     )
+
     return redirect('admin_import')
 
 
 @admin_required
 def admin_import_discard(request):
+    if request.method != 'POST':
+        return redirect('admin_import')
+
     preview_data = request.session.pop('import_preview', None)
+
     if preview_data:
-        ImportBatch.objects.filter(batch_id=preview_data['batch_id']).update(import_status='FAILED')
+        ImportBatch.objects.filter(
+            batch_id=preview_data['batch_id'],
+        ).update(import_status='FAILED')
+
     messages.info(request, "Extraction preview discarded.")
     return redirect('admin_import')
 
@@ -634,40 +1738,125 @@ def admin_import_discard(request):
 @admin_required
 def download_sample_csv(request):
     response = HttpResponse(content_type='text/csv')
-    response['Content-Disposition'] = 'attachment; filename="sample_jobs_import.csv"'
+
+    response['Content-Disposition'] = (
+        'attachment; filename="sample_jobs_import.csv"'
+    )
+
     writer = csv.writer(response)
-    writer.writerow(['company_name', 'job_title', 'category', 'qualifications', 'description', 'application_deadline'])
-    d1 = (date.today() + timedelta(days=20)).isoformat()
-    d2 = (date.today() + timedelta(days=25)).isoformat()
-    writer.writerow(['Aether AI', 'Junior ML Engineer', 'Data Science', 'Python, PyTorch, SQL', 'Train and evaluate NLP models.', d1])
-    writer.writerow(['VeriSoft QA', 'QA Automation Engineer', 'Software Engineering', 'Selenium, Pytest, CI/CD', 'Automate end-to-end web tests.', d2])
-    writer.writerow(['TechNova Solutions', 'Python Backend Developer', 'Software Engineering', 'Python, Django, SQL', 'Duplicate test row.', d1])
+
+    writer.writerow([
+        'company_name',
+        'job_title',
+        'category',
+        'qualifications',
+        'description',
+        'application_deadline',
+    ])
+
+    date_one = (
+        date.today() + timedelta(days=20)
+    ).isoformat()
+
+    date_two = (
+        date.today() + timedelta(days=25)
+    ).isoformat()
+
+    writer.writerow([
+        'Aether AI',
+        'Junior ML Engineer',
+        'Data Science',
+        'Python, PyTorch, SQL',
+        'Train and evaluate NLP models.',
+        date_one,
+    ])
+
+    writer.writerow([
+        'VeriSoft QA',
+        'QA Automation Engineer',
+        'Software Engineering',
+        'Selenium, Pytest, CI/CD',
+        'Automate end-to-end web tests.',
+        date_two,
+    ])
+
+    writer.writerow([
+        'TechNova Solutions',
+        'Python Backend Developer',
+        'Software Engineering',
+        'Python, Django, SQL',
+        'Duplicate test row.',
+        date_one,
+    ])
+
     return response
 
 
+# ============================================================
+# DEMO JOB BOARD
+# ============================================================
+
 def demo_job_board(request):
     """Built-in clean job board webpage for reliable live scraping demos."""
-    d1 = (date.today() + timedelta(days=22)).isoformat()
-    d2 = (date.today() + timedelta(days=28)).isoformat()
-    d3 = (date.today() + timedelta(days=30)).isoformat()
+
+    date_one = (
+        date.today() + timedelta(days=22)
+    ).isoformat()
+
+    date_two = (
+        date.today() + timedelta(days=28)
+    ).isoformat()
+
+    date_three = (
+        date.today() + timedelta(days=30)
+    ).isoformat()
+
     demo_listings = [
         {
-            'title': 'Full Stack Django Engineer', 'company': 'CloudPulse Technologies',
-            'category': 'Software Engineering', 'qual': 'Python, Django, JavaScript, REST APIs',
-            'desc': 'Develop dual-portal enterprise web apps and REST microservices.', 'deadline': d1
+            'title': 'Full Stack Django Engineer',
+            'company': 'CloudPulse Technologies',
+            'category': 'Software Engineering',
+            'qual': 'Python, Django, JavaScript, REST APIs',
+            'desc': (
+                'Develop dual-portal enterprise web apps '
+                'and REST microservices.'
+            ),
+            'deadline': date_one,
         },
         {
-            'title': 'Business Intelligence Analyst', 'company': 'MetricWave Corp',
-            'category': 'Data Science', 'qual': 'SQL, Excel, Power BI, Python Pandas',
-            'desc': 'Create executive dashboards and automated weekly KPI pipelines.', 'deadline': d2
+            'title': 'Business Intelligence Analyst',
+            'company': 'MetricWave Corp',
+            'category': 'Data Science',
+            'qual': 'SQL, Excel, Power BI, Python Pandas',
+            'desc': (
+                'Create executive dashboards and automated '
+                'weekly KPI pipelines.'
+            ),
+            'deadline': date_two,
         },
         {
-            'title': 'Product UI Designer', 'company': 'StudioNova Digital',
-            'category': 'Design & Frontend', 'qual': 'Figma, CSS3 Animations, Design Systems',
-            'desc': 'Design modern light/dark web experiences and interactive prototypes.', 'deadline': d3
+            'title': 'Product UI Designer',
+            'company': 'StudioNova Digital',
+            'category': 'Design & Frontend',
+            'qual': 'Figma, CSS3 Animations, Design Systems',
+            'desc': (
+                'Design modern light/dark web experiences '
+                'and interactive prototypes.'
+            ),
+            'deadline': date_three,
         },
     ]
-    return render(request, 'recruitment/demo_job_board.html', {'demo_listings': demo_listings})
+
+    return render(
+        request,
+        'recruitment/demo_job_board.html',
+        {'demo_listings': demo_listings},
+    )
+
+
+# ============================================================
+# ADMIN INTERVIEW SCHEDULING
+# ============================================================
 
 @admin_required
 def admin_schedule(request):
@@ -678,34 +1867,50 @@ def admin_schedule(request):
         capacity_raw = request.POST.get('capacity', '10')
 
         try:
-            category = get_object_or_404(JobCategory, category_id=category_id)
+            category = get_object_or_404(
+                JobCategory,
+                category_id=category_id,
+            )
+
             start_dt = datetime.fromisoformat(start_raw)
             end_dt = datetime.fromisoformat(end_raw)
+
             if timezone.is_naive(start_dt):
                 start_dt = timezone.make_aware(start_dt)
+
             if timezone.is_naive(end_dt):
                 end_dt = timezone.make_aware(end_dt)
+
             capacity = int(capacity_raw)
+
         except (ValueError, TypeError):
-            messages.error(request, "Please enter valid start time, end time, and capacity.")
+            messages.error(
+                request,
+                "Please enter valid start time, end time, and capacity.",
+            )
             return redirect('admin_schedule')
 
         if end_dt <= start_dt:
-            messages.error(request, "End time must be strictly after start time.")
+            messages.error(
+                request,
+                "End time must be strictly after start time.",
+            )
             return redirect('admin_schedule')
-        
-        # Sunday is a non-working day.
+
         if slot_contains_sunday(start_dt, end_dt):
             messages.error(
                 request,
                 "Sunday is a non-working day. "
                 "Interview slots cannot be created on Sundays "
-                "or span across Sunday."
+                "or span across Sunday.",
             )
             return redirect('admin_schedule')
 
         if capacity < 1:
-            messages.error(request, "Capacity must be at least 1.")
+            messages.error(
+                request,
+                "Capacity must be at least 1.",
+            )
             return redirect('admin_schedule')
 
         InterviewSlot.objects.create(
@@ -715,81 +1920,138 @@ def admin_schedule(request):
             capacity=capacity,
             booked_count=0,
         )
-        messages.success(request, f"Created interview slot for {category.category_name} (Capacity: {capacity}).")
+
+        messages.success(
+            request,
+            f"Created interview slot for {category.category_name} "
+            f"(Capacity: {capacity}).",
+        )
+
         return redirect('admin_schedule')
 
-    
-    all_slots = InterviewSlot.objects.select_related(
-        'category'
-    ).order_by('start_time')
+    all_slots = (
+        InterviewSlot.objects
+        .select_related('category')
+        .order_by('start_time')
+    )
 
     slots = [
         slot for slot in all_slots
         if not slot_contains_sunday(
             slot.start_time,
-            slot.end_time
+            slot.end_time,
         )
     ]
 
     categories = JobCategory.objects.order_by('category_name')
+
     scheduled_interviews = (
         Interview.objects
-        .select_related('application__applicant', 'application__job', 'slot__category')
+        .select_related(
+            'application__applicant',
+            'application__job',
+            'slot__category',
+        )
         .order_by('-scheduled_at')
     )
-    pending_apps_count = Application.objects.filter(application_status='APPLIED').count()
 
-    return render(request, 'recruitment/admin_portal/schedule.html', {
-        'portal': 'admin',
-        'slots': slots,
-        'categories': categories,
-        'scheduled_interviews': scheduled_interviews,
-        'pending_apps_count': pending_apps_count,
-    })
+    pending_apps_count = Application.objects.filter(
+        application_status='APPLIED',
+    ).count()
+
+    return render(
+        request,
+        'recruitment/admin_portal/schedule.html',
+        {
+            'portal': 'admin',
+            'slots': slots,
+            'categories': categories,
+            'scheduled_interviews': scheduled_interviews,
+            'pending_apps_count': pending_apps_count,
+        },
+    )
 
 
 @admin_required
 def admin_auto_schedule(request):
     if request.method == 'POST':
-        cat_id = request.POST.get('category_id') or None
-        result = run_auto_schedule_all(category_id=cat_id)
+        category_id = request.POST.get('category_id') or None
+
+        result = run_auto_schedule_all(
+            category_id=category_id,
+        )
+
         messages.success(
             request,
-            f"Auto-Schedule complete! {result['scheduled']} interview(s) scheduled & emailed "
+            f"Auto-Schedule complete! {result['scheduled']} "
+            f"interview(s) scheduled & emailed "
             f"({result['skipped_one_chance']} skipped: already had 1 chance, "
-            f"{result['skipped_no_slot']} skipped: no open slot for their category)."
+            f"{result['skipped_no_slot']} skipped: no open slot for their category).",
         )
+
     return redirect('admin_schedule')
 
 
 @admin_required
 def admin_delete_slot(request, slot_id):
     if request.method == 'POST':
-        slot = get_object_or_404(InterviewSlot, slot_id=slot_id)
+        slot = get_object_or_404(
+            InterviewSlot,
+            slot_id=slot_id,
+        )
+
         if slot.booked_count > 0:
-            messages.error(request, "Cannot delete a slot that already has scheduled interviews.")
+            messages.error(
+                request,
+                "Cannot delete a slot that already has scheduled interviews.",
+            )
         else:
             slot.delete()
             messages.info(request, "Interview slot removed.")
+
     return redirect('admin_schedule')
 
+
+# ============================================================
+# ADMIN APPLICANTS AND NOTIFICATIONS
+# ============================================================
 
 @admin_required
 def admin_applicants(request):
     status_filter = request.GET.get('status', 'ALL')
+
     apps = (
         Application.objects
-        .select_related('applicant', 'job', 'job__category', 'interview', 'interview__slot')
+        .select_related(
+            'applicant',
+            'job',
+            'job__category',
+            'interview',
+            'interview__slot',
+        )
         .prefetch_related('notifications')
         .order_by('-applied_at')
     )
-    if status_filter in ('APPLIED', 'SHORTLISTED', 'SELECTED', 'REJECTED'):
-        apps = apps.filter(application_status=status_filter)
+
+    if status_filter in (
+        'APPLIED',
+        'SHORTLISTED',
+        'SELECTED',
+        'REJECTED',
+        'WITHDRAWN',
+    ):
+        apps = apps.filter(
+            application_status=status_filter,
+        )
 
     applicant_rows = []
+
     for app in apps:
         interview = getattr(app, 'interview', None)
-        latest_notif = app.notifications.order_by('-sent_at').first()
+        latest_notif = app.notifications.order_by(
+            '-sent_at'
+        ).first()
+
         applicant_rows.append({
             'app': app,
             'interview': interview,
@@ -798,16 +2060,24 @@ def admin_applicants(request):
 
     notifications = (
         Notification.objects
-        .select_related('applicant', 'application__job')
+        .select_related(
+            'applicant',
+            'application__job',
+        )
         .order_by('-sent_at')[:30]
     )
 
-    return render(request, 'recruitment/admin_portal/applicants.html', {
-        'portal': 'admin',
-        'applicant_rows': applicant_rows,
-        'notifications': notifications,
-        'status_filter': status_filter,
-    })
+    return render(
+        request,
+        'recruitment/admin_portal/applicants.html',
+        {
+            'portal': 'admin',
+            'applicant_rows': applicant_rows,
+            'notifications': notifications,
+            'status_filter': status_filter,
+        },
+    )
+
 
 @admin_required
 def admin_download_resume(request, applicant_id):
@@ -815,7 +2085,7 @@ def admin_download_resume(request, applicant_id):
 
     applicant = get_object_or_404(
         Applicant,
-        applicant_id=applicant_id
+        applicant_id=applicant_id,
     )
 
     resume = applicant.resume_path
@@ -826,13 +2096,10 @@ def admin_download_resume(request, applicant_id):
     file_obj = None
 
     try:
-        # Check the currently configured media storage first.
         if resume.storage.exists(resume.name):
             file_obj = resume.open('rb')
 
         else:
-            # Support older files uploaded before MEDIA_ROOT
-            # was configured.
             base_dir = Path(settings.BASE_DIR).resolve()
             legacy_path = (base_dir / resume.name).resolve()
 
@@ -859,34 +2126,51 @@ def admin_download_resume(request, applicant_id):
         file_obj,
         as_attachment=False,
         filename=filename,
-        content_type=content_type
+        content_type=content_type,
     )
+
 
 @admin_required
 def admin_update_decision(request, app_id):
     if request.method == 'POST':
         app = get_object_or_404(
-            Application.objects.select_related('applicant', 'job'),
+            Application.objects.select_related(
+                'applicant',
+                'job',
+            ),
             application_id=app_id,
         )
+
         decision = request.POST.get('decision')
+
         if decision not in ('SELECTED', 'REJECTED'):
             messages.error(request, "Invalid decision.")
             return redirect('admin_applicants')
 
         app.application_status = decision
-        app.save(update_fields=['application_status', 'status_updated_at'])
+        app.save(
+            update_fields=[
+                'application_status',
+                'status_updated_at',
+            ]
+        )
 
         interview = getattr(app, 'interview', None)
+
         if interview and interview.interview_status == 'SCHEDULED':
             interview.interview_status = 'COMPLETED'
-            interview.save(update_fields=['interview_status'])
+            interview.save(
+                update_fields=['interview_status'],
+            )
 
         send_decision_email(app, decision)
+
         messages.success(
             request,
-            f"{app.applicant.name} marked as {decision} for {app.job.job_title}. Automated email dispatched!"
+            f"{app.applicant.name} marked as {decision} "
+            f"for {app.job.job_title}. Automated email dispatched!",
         )
+
     return redirect('admin_applicants')
 
 
@@ -894,9 +2178,679 @@ def admin_update_decision(request, app_id):
 def admin_retry_email(request, notif_id):
     if request.method == 'POST':
         notif = get_object_or_404(
-            Notification.objects.select_related('applicant', 'application__job'),
+            Notification.objects.select_related(
+                'applicant',
+                'application__job',
+            ),
             notification_id=notif_id,
         )
+
         retry_failed_notification(notif)
-        messages.info(request, f"Retrying email delivery to {notif.applicant.email} (Attempt #{notif.retry_count})...")
+
+        messages.info(
+            request,
+            f"Retrying email delivery to {notif.applicant.email} "
+            f"(Attempt #{notif.retry_count})...",
+        )
+
     return redirect('admin_applicants')
+
+
+@consultant_required
+def consultant_import_students(request):
+    consultant = request.user.consultant_profile
+
+    colleges = College.objects.filter(
+        consultant=consultant
+    ).order_by('college_name')
+
+    if request.method == 'POST':
+        college_id = request.POST.get('college', '').strip()
+        uploaded_file = request.FILES.get('student_file')
+
+        if not college_id or not uploaded_file:
+            messages.error(
+                request,
+                'Please select a college and upload a file.'
+            )
+            return redirect('consultant_import_students')
+
+        college = get_object_or_404(
+            College,
+            id=college_id,
+            consultant=consultant
+        )
+
+        extension = uploaded_file.name.lower().rsplit('.', 1)[-1]
+
+        if extension not in ['csv', 'xlsx']:
+            messages.error(
+                request,
+                'Only CSV and XLSX files are supported.'
+            )
+            return redirect('consultant_import_students')
+
+        if uploaded_file.size > 5 * 1024 * 1024:
+            messages.error(
+                request,
+                'File size must not exceed 5 MB.'
+            )
+            return redirect('consultant_import_students')
+
+        try:
+            if extension == 'csv':
+                decoded = uploaded_file.read().decode('utf-8-sig')
+                reader = csv.DictReader(io.StringIO(decoded))
+                raw_rows = list(reader)
+
+            else:
+                workbook = load_workbook(
+                    uploaded_file,
+                    read_only=True,
+                    data_only=True
+                )
+
+                sheet = workbook.active
+                rows = sheet.iter_rows(values_only=True)
+
+                headers = next(rows, None)
+
+                if not headers:
+                    raise ValueError('The Excel file is empty.')
+
+                headers = [
+                    str(value).strip().lower() if value else ''
+                    for value in headers
+                ]
+
+                raw_rows = [
+                    dict(zip(headers, row))
+                    for row in rows
+                    if any(value is not None for value in row)
+                ]
+
+                workbook.close()
+
+        except Exception as exc:
+            messages.error(
+                request,
+                f'Could not read the uploaded file: {exc}'
+            )
+            return redirect('consultant_import_students')
+
+        if len(raw_rows) > 500:
+            messages.error(
+                request,
+                'Maximum 500 student records per import.'
+            )
+            return redirect('consultant_import_students')
+
+        if not raw_rows:
+            messages.error(request, 'No student records found.')
+            return redirect('consultant_import_students')
+
+        normalized_rows = []
+
+        for row_number, raw in enumerate(raw_rows, start=2):
+            row = {
+                str(key).strip().lower(): (
+                    str(value).strip() if value is not None else ''
+                )
+                for key, value in raw.items()
+                if key is not None
+            }
+
+            name = row.get('name', '')
+            email = row.get('email', '').lower()
+            phone = row.get('phone', '')
+            qualification = row.get('qualification', '')
+            degree = row.get('degree', '')
+            student_id = row.get('student_id', '')
+            department = row.get('department', '')
+            skills = row.get('skills', '')
+
+            errors = []
+
+            if not name:
+                errors.append('Name is required.')
+
+            if not email or '@' not in email:
+                errors.append('Valid email is required.')
+
+            if not phone:
+                errors.append('Phone is required.')
+
+            if not qualification:
+                errors.append('Qualification is required.')
+
+            graduation_year = None
+            cgpa = None
+            backlogs = 0
+
+            try:
+                value = row.get('graduation_year', '')
+                if value:
+                    graduation_year = int(float(value))
+                    if not 1900 <= graduation_year <= 2100:
+                        raise ValueError
+            except (ValueError, TypeError):
+                errors.append('Invalid graduation year.')
+
+            try:
+                value = row.get('cgpa', '')
+                if value:
+                    cgpa = Decimal(value)
+                    if not Decimal('0') <= cgpa <= Decimal('10'):
+                        raise ValueError
+            except (InvalidOperation, ValueError, TypeError):
+                errors.append('CGPA must be between 0 and 10.')
+
+            try:
+                value = row.get('backlogs', '')
+                if value:
+                    backlogs = int(float(value))
+                    if backlogs < 0:
+                        raise ValueError
+            except (ValueError, TypeError):
+                errors.append('Backlogs must be a non-negative integer.')
+
+            if email and Applicant.objects.filter(
+                email__iexact=email
+            ).exists():
+                errors.append('Email already exists in the system.')
+
+            normalized_rows.append({
+                'row_number': row_number,
+                'name': name,
+                'email': email,
+                'phone': phone,
+                'qualification': qualification,
+                'degree': degree,
+                'student_id': student_id,
+                'department': department,
+                'graduation_year': graduation_year,
+                'cgpa': str(cgpa) if cgpa is not None else '',
+                'backlogs': backlogs,
+                'skills': skills,
+                'errors': errors,
+            })
+
+        # Detect duplicate emails within the uploaded file.
+        seen_emails = set()
+
+        for row in normalized_rows:
+            email = row['email']
+
+            if email in seen_emails and email:
+                row['errors'].append(
+                    'Duplicate email within uploaded file.'
+                )
+
+            if email:
+                seen_emails.add(email)
+
+        batch = StudentImportBatch.objects.create(
+            consultant=consultant,
+            college=college,
+            source_name=uploaded_file.name,
+            source_file=uploaded_file,
+            file_type=extension.upper(),
+            records_imported=0,
+            duplicates_skipped=0,
+            failed_records=0,
+            import_status='PREVIEW_PENDING',
+        )
+
+        request.session['student_import_preview'] = {
+            'batch_id': batch.id,
+            'consultant_id': consultant.id,
+            'college_id': college.id,
+            'rows': normalized_rows,
+        }
+
+        request.session.modified = True
+
+        return redirect('consultant_import_confirm')
+
+    return render(
+        request,
+        'recruitment/consultant/import_students.html',
+        {
+            'portal': 'consultant',
+            'colleges': colleges,
+        },
+    )
+
+
+@consultant_required
+def consultant_import_confirm(request):
+    consultant = request.user.consultant_profile
+
+    preview = request.session.get('student_import_preview')
+
+    if not preview:
+        messages.error(request, 'No pending import preview found.')
+        return redirect('consultant_import_students')
+
+    if preview['consultant_id'] != consultant.id:
+        messages.error(request, 'Invalid import session.')
+        return redirect('consultant_import_students')
+
+    batch = get_object_or_404(
+        StudentImportBatch,
+        id=preview['batch_id'],
+        consultant=consultant,
+        college_id=preview['college_id'],
+        import_status='PREVIEW_PENDING'
+    )
+
+    rows = preview['rows']
+
+    if request.method == 'POST':
+        selected_rows = set(
+            request.POST.getlist('selected_rows')
+        )
+
+        successful = 0
+        skipped = 0
+        failed = 0
+
+        with transaction.atomic():
+            for index, row in enumerate(rows):
+                if str(index) not in selected_rows:
+                    skipped += 1
+                    continue
+
+                if row['errors']:
+                    failed += 1
+                    continue
+
+                if Applicant.objects.filter(
+                    email__iexact=row['email']
+                ).exists():
+                    skipped += 1
+                    continue
+
+                try:
+                    cgpa = (
+                        Decimal(row['cgpa'])
+                        if row['cgpa'] else None
+                    )
+
+                    skills = [
+                        item.strip()
+                        for item in row['skills'].split(',')
+                        if item.strip()
+                    ]
+
+                    Applicant.objects.create(
+                        user=None,
+                        name=row['name'],
+                        email=row['email'],
+                        phone=row['phone'],
+                        role='APPLICANT',
+                        qualification=row['qualification'],
+                        degree=row['degree'],
+                        college=batch.college,
+                        student_id=row['student_id'],
+                        department=row['department'],
+                        graduation_year=row['graduation_year'],
+                        cgpa=cgpa,
+                        backlogs=row['backlogs'],
+                        skills=skills,
+                    )
+
+                    successful += 1
+
+                except Exception:
+                    failed += 1
+
+            batch.records_imported = successful
+            batch.duplicates_skipped = skipped
+            batch.failed_records = failed
+            batch.import_status = 'COMPLETED'
+            batch.save(update_fields=[
+                'records_imported',
+                'duplicates_skipped',
+                'failed_records',
+                'import_status',
+            ])
+
+        request.session.pop('student_import_preview', None)
+
+        messages.success(
+            request,
+            f'Import completed. Added: {successful}, '
+            f'Skipped: {skipped}, Failed: {failed}.'
+        )
+
+        return redirect('consultant_students')
+
+    return render(
+        request,
+        'recruitment/consultant/import_preview.html',
+        {
+            'portal': 'consultant',
+            'batch': batch,
+            'rows': rows,
+        },
+    )
+
+def check_consultant_student_eligibility(student, criteria):
+    """
+    Returns (eligible, reasons).
+
+    Empty eligibility lists mean that no restriction is configured
+    for that particular field.
+    """
+
+    reasons = []
+
+    if not student.resume_path:
+        reasons.append("Resume missing.")
+
+    if criteria.minimum_cgpa is not None:
+        if student.cgpa is None:
+            reasons.append("CGPA missing; manual review required.")
+        elif student.cgpa < criteria.minimum_cgpa:
+            reasons.append("CGPA below minimum requirement.")
+
+    if criteria.maximum_backlogs is not None:
+        if student.backlogs is None:
+            reasons.append("Backlog information missing.")
+        elif student.backlogs > criteria.maximum_backlogs:
+            reasons.append("Backlogs exceed the permitted limit.")
+
+    if criteria.eligible_departments:
+        if not student.department:
+            reasons.append("Department missing.")
+        elif student.department.strip().casefold() not in [
+            value.strip().casefold()
+            for value in criteria.eligible_departments
+        ]:
+            reasons.append("Department not eligible.")
+
+    if criteria.eligible_degrees:
+        if not student.degree:
+            reasons.append("Degree information missing.")
+        elif student.degree.strip().casefold() not in [
+            value.strip().casefold()
+            for value in criteria.eligible_degrees
+        ]:
+            reasons.append("Degree not eligible.")
+
+    if criteria.eligible_graduation_years:
+        if student.graduation_year is None:
+            reasons.append("Graduation year missing.")
+        elif student.graduation_year not in criteria.eligible_graduation_years:
+            reasons.append("Graduation year not eligible.")
+
+    if criteria.required_skills:
+        student_skills = {
+            skill.strip().casefold()
+            for skill in (student.skills or [])
+        }
+
+        missing_skills = [
+            skill for skill in criteria.required_skills
+            if skill.strip().casefold() not in student_skills
+        ]
+
+        if missing_skills:
+            reasons.append(
+                "Missing required skills: " + ", ".join(missing_skills)
+            )
+
+    return not reasons, reasons
+
+
+@consultant_required
+def consultant_bulk_apply(request):
+    consultant = request.user.consultant_profile
+
+    colleges = College.objects.filter(
+        consultant=consultant
+    ).order_by('college_name')
+
+    students = Applicant.objects.filter(
+        college__consultant=consultant
+    ).select_related('college').order_by('name')
+
+    jobs = JobPosting.objects.filter(
+        status='OPEN',
+        application_deadline__gte=timezone.localdate()
+    ).order_by('application_deadline')
+
+    if request.method == 'POST':
+        job_id = request.POST.get('job_id', '').strip()
+        college_id = request.POST.get('college_id', '').strip()
+        selected_ids = request.POST.getlist('students')
+
+        if not job_id or not selected_ids:
+            messages.error(
+                request,
+                'Select a job and at least one student.'
+            )
+            return redirect('consultant_bulk_apply')
+
+        job = get_object_or_404(
+            JobPosting,
+            job_id=job_id,
+            status='OPEN',
+            application_deadline__gte=timezone.localdate()
+        )
+
+        if college_id:
+            if not college_id.isdigit():
+                messages.error(request, 'Invalid college selection.')
+                return redirect('consultant_bulk_apply')
+
+            selected_college = get_object_or_404(
+                College,
+                id=int(college_id),
+                consultant=consultant
+            )
+            students = students.filter(college=selected_college)
+
+        students = students.filter(
+            applicant_id__in=selected_ids
+        ).distinct()
+
+        if students.count() != len(set(selected_ids)):
+            messages.error(
+                request,
+                'Some selected students are invalid or do not belong to your organization.'
+            )
+            return redirect('consultant_bulk_apply')
+
+        try:
+            criteria = job.eligibility_criteria
+        except JobEligibilityCriteria.DoesNotExist:
+            messages.error(
+                request,
+                'This job has no configured eligibility criteria. '
+                'Bulk applications are disabled until the criteria are configured.'
+            )
+            return redirect('consultant_bulk_apply')
+
+        preview_rows = []
+        eligible_ids = []
+
+        for student in students:
+            reasons = []
+
+            consent = StudentConsent.objects.filter(
+                applicant=student,
+                consultant=consultant,
+                status='GRANTED'
+            ).first()
+
+            if not consent:
+                reasons.append('Student consent not granted.')
+
+            already_applied = Application.objects.filter(
+                applicant=student,
+                job=job
+            ).exists()
+
+            if already_applied:
+                reasons.append('Already applied for this job.')
+
+            academically_eligible, academic_reasons = (
+                check_consultant_student_eligibility(student, criteria)
+            )
+
+            reasons.extend(academic_reasons)
+
+            eligible = not reasons
+
+            if eligible:
+                eligible_ids.append(student.applicant_id)
+
+            preview_rows.append({
+                'id': student.applicant_id,
+                'name': student.name,
+                'email': student.email,
+                'college': student.college.college_name,
+                'eligible': eligible,
+                'reasons': reasons,
+            })
+
+        request.session['consultant_bulk_preview'] = {
+            'consultant_id': consultant.id,
+            'job_id': job.job_id,
+            'eligible_ids': eligible_ids,
+            'rows': preview_rows,
+        }
+
+        request.session.modified = True
+
+        return redirect('consultant_bulk_apply_confirm')
+
+    return render(
+        request,
+        'recruitment/consultant/bulk_apply.html',
+        {
+            'portal': 'consultant',
+            'colleges': colleges,
+            'students': students,
+            'jobs': jobs,
+        }
+    )
+
+
+@consultant_required
+def consultant_bulk_apply_confirm(request):
+    consultant = request.user.consultant_profile
+
+    preview = request.session.get('consultant_bulk_preview')
+
+    if not preview or preview.get('consultant_id') != consultant.id:
+        messages.error(request, 'No valid bulk application preview found.')
+        return redirect('consultant_bulk_apply')
+
+    job = get_object_or_404(
+        JobPosting,
+        job_id=preview['job_id'],
+        status='OPEN',
+        application_deadline__gte=timezone.localdate()
+    )
+
+    if request.method == 'POST':
+        eligible_ids = preview['eligible_ids']
+
+        batch = BulkApplicationBatch.objects.create(
+            consultant=consultant,
+            job=job,
+            total_students=len(preview['rows']),
+            successful=0,
+            skipped=0,
+            failed=0,
+            status='PROCESSING',
+        )
+
+        successful = 0
+        skipped = 0
+        failed = 0
+
+        for applicant_id in eligible_ids:
+            try:
+                with transaction.atomic():
+                    student = Applicant.objects.get(
+                        applicant_id=applicant_id,
+                        college__consultant=consultant
+                    )
+
+                    # Recheck consent immediately before submission.
+                    has_consent = StudentConsent.objects.filter(
+                        applicant=student,
+                        consultant=consultant,
+                        status='GRANTED'
+                    ).exists()
+
+                    if not has_consent or not student.resume_path:
+                        skipped += 1
+                        continue
+
+                    Application.objects.create(
+                        applicant=student,
+                        job=job,
+                        application_status='APPLIED',
+                        submitted_by_consultant=consultant,
+                        submission_source='CONSULTANT',
+                        bulk_batch=batch,
+                    )
+
+                    successful += 1
+
+            except Application.DoesNotExist:
+                skipped += 1
+
+            except IntegrityError:
+                # Duplicate applicant/job application.
+                skipped += 1
+
+            except Exception:
+                failed += 1
+
+        batch.successful = successful
+        batch.skipped = skipped
+        batch.failed = failed
+
+        if failed:
+            batch.status = 'PARTIAL' if successful or skipped else 'FAILED'
+        else:
+            batch.status = 'COMPLETED'
+
+        batch.completed_at = timezone.now()
+        batch.save(update_fields=[
+            'successful',
+            'skipped',
+            'failed',
+            'status',
+            'completed_at',
+        ])
+
+        request.session.pop('consultant_bulk_preview', None)
+
+        messages.success(
+            request,
+            f'Bulk application completed. '
+            f'Successful: {successful}, '
+            f'Skipped: {skipped}, '
+            f'Failed: {failed}.'
+        )
+
+        return redirect('consultant_students')
+
+    return render(
+        request,
+        'recruitment/consultant/bulk_apply_confirm.html',
+        {
+            'portal': 'consultant',
+            'job': job,
+            'rows': preview['rows'],
+            'eligible_count': len(preview['eligible_ids']),
+            'excluded_count': len(preview['rows']) - len(preview['eligible_ids']),
+        }
+    )

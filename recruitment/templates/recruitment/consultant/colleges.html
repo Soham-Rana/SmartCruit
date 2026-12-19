@@ -1,0 +1,80 @@
+
+{% extends 'recruitment/base.html' %}
+
+{% block content %}
+
+<div class="container" style="padding: 35px 0 50px;">
+
+    <div class="card" style="padding: 25px; margin-bottom: 25px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:15px;">
+            <div>
+                <h1>Manage Colleges</h1>
+                <p>Manage the colleges associated with your organization.</p>
+                <h3>Total Colleges: {{ college_count|default:0 }}</h3>
+            </div>
+
+            <a href="{% url 'consultant_add_college' %}"
+               class="btn btn-primary">
+                + Add College
+            </a>
+        </div>
+    </div>
+
+    <div class="row">
+
+        {% for college in colleges %}
+            <div class="col-md-6 col-lg-4">
+                <div class="card" style="padding:22px; margin-bottom:20px; height:100%;">
+
+                    <h3>{{ college.college_name }}</h3>
+
+                    <p>
+                        <strong>Location:</strong>
+                        {{ college.location|default:"Not specified" }}
+                    </p>
+
+                    <p>
+                        <strong>College ID:</strong>
+                        {{ college.id }}
+                    </p>
+
+                    <div style="margin-top:auto; display:flex; gap:10px; flex-wrap:wrap;">
+
+                        <a href="{% url 'consultant_students' %}?college={{ college.id }}"
+                           class="btn btn-primary">
+                            View Students
+                        </a>
+
+                    </div>
+
+                </div>
+            </div>
+
+        {% empty %}
+
+            <div class="col-12">
+                <div class="card" style="padding:30px; text-align:center;">
+                    <h3>No Colleges Registered</h3>
+                    <p>Add your first college to start building its student database.</p>
+
+                    <a href="{% url 'consultant_add_college' %}"
+                       class="btn btn-primary">
+                        + Add Your First College
+                    </a>
+                </div>
+            </div>
+
+        {% endfor %}
+
+    </div>
+
+    <div style="margin-top:20px;">
+        <a href="{% url 'consultant_dashboard' %}"
+           class="btn btn-outline-secondary">
+            Back to Dashboard
+        </a>
+    </div>
+
+</div>
+
+{% endblock %}

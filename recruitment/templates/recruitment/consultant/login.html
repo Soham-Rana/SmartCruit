@@ -1,0 +1,78 @@
+
+{% extends 'recruitment/base.html' %}
+
+{% block content %}
+
+<div class="container" style="max-width:480px; padding-top:55px; padding-bottom:45px;">
+
+    <div class="card" data-reveal="scale">
+
+        <h2 style="margin-bottom:6px;">Consultant Login</h2>
+
+        <p style="color:var(--text-muted); font-size:0.9rem; margin-bottom:24px;">
+            Access your placement and recruitment dashboard.
+        </p>
+
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert" style="margin-bottom:12px;">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        <form method="post">
+            {% csrf_token %}
+
+            <div class="form-group">
+                <label class="form-label">Registered Email</label>
+                <input
+                    type="email"
+                    name="email"
+                    class="form-control"
+                    placeholder="consultant@example.com"
+                    required
+                    autofocus
+                >
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Password</label>
+                <input
+                    type="password"
+                    name="password"
+                    class="form-control"
+                    placeholder="Enter your password"
+                    required
+                >
+            </div>
+
+            <button
+                type="submit"
+                class="btn btn-primary"
+                style="width:100%;"
+            >
+                Login to Consultant Portal →
+            </button>
+
+        </form>
+
+        <p style="text-align:center; margin-top:20px; font-size:0.9rem; color:var(--text-muted);">
+            Don't have an account?
+            <a href="{% url 'consultant_register' %}"
+               style="color:var(--primary); font-weight:600;">
+                Register here
+            </a>
+        </p>
+
+        <p style="text-align:center; margin-top:12px; font-size:0.85rem;">
+            <a href="{% url 'login' %}" style="color:var(--primary);">
+                ← Back to main login
+            </a>
+        </p>
+
+    </div>
+
+</div>
+
+{% endblock %}

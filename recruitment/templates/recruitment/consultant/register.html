@@ -1,0 +1,124 @@
+
+{% extends 'recruitment/base.html' %}
+
+{% block content %}
+
+<div class="container" style="max-width:520px; padding-top:45px; padding-bottom:45px;">
+
+    <div class="card" data-reveal="scale">
+
+        <h2 style="margin-bottom:6px;">Consultant Registration</h2>
+
+        <p style="color:var(--text-muted); font-size:0.9rem; margin-bottom:24px;">
+            Register your placement cell or recruitment organization
+            to manage student applications.
+        </p>
+
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert" style="margin-bottom:12px;">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        <form method="post">
+            {% csrf_token %}
+
+            <div class="form-group">
+                <label class="form-label">Organization Name</label>
+                <input
+                    type="text"
+                    name="organization_name"
+                    class="form-control"
+                    placeholder="ABC Placement Cell"
+                    value="{{ request.POST.organization_name }}"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Contact Person Name</label>
+                <input
+                    type="text"
+                    name="contact_name"
+                    class="form-control"
+                    placeholder="Your full name"
+                    value="{{ request.POST.contact_name }}"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Official Email</label>
+                <input
+                    type="email"
+                    name="email"
+                    class="form-control"
+                    placeholder="placement@college.edu"
+                    value="{{ request.POST.email }}"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Contact Phone</label>
+                <input
+                    type="tel"
+                    name="phone"
+                    class="form-control"
+                    placeholder="Enter contact number"
+                    value="{{ request.POST.phone }}"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Password</label>
+                <input
+                    type="password"
+                    name="password"
+                    class="form-control"
+                    placeholder="Create a password"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Confirm Password</label>
+                <input
+                    type="password"
+                    name="confirm_password"
+                    class="form-control"
+                    placeholder="Re-enter your password"
+                    required
+                >
+            </div>
+
+            <button
+                type="submit"
+                class="btn btn-primary"
+                style="width:100%;"
+            >
+                Submit Registration →
+            </button>
+
+        </form>
+
+        <p style="text-align:center; margin-top:20px; font-size:0.9rem; color:var(--text-muted);">
+            Already registered?
+            <a href="{% url 'consultant_login' %}"
+               style="color:var(--primary); font-weight:600;">
+                Consultant Login
+            </a>
+        </p>
+
+        <p style="text-align:center; font-size:0.8rem; color:var(--text-muted);">
+            New registrations require Admin approval before dashboard access.
+        </p>
+
+    </div>
+
+</div>
+
+{% endblock %}

@@ -1,0 +1,35 @@
+
+{% extends 'recruitment/base.html' %}
+
+{% block content %}
+<div class="container">
+    <h1>{{ student.name }}</h1>
+
+    <p><strong>Email:</strong> {{ student.email }}</p>
+    <p><strong>Phone:</strong> {{ student.phone }}</p>
+    <p><strong>College:</strong> {{ student.college.college_name }}</p>
+    <p><strong>Student ID:</strong> {{ student.student_id|default:"-" }}</p>
+    <p><strong>Department:</strong> {{ student.department|default:"-" }}</p>
+    <p><strong>Qualification:</strong> {{ student.qualification }}</p>
+    <p><strong>Degree:</strong> {{ student.degree|default:"-" }}</p>
+    <p><strong>Graduation:</strong> {{ student.graduation_year|default:"-" }}</p>
+    <p><strong>CGPA:</strong> {{ student.cgpa|default:"-" }}</p>
+    <p><strong>Backlogs:</strong> {{ student.backlogs|default:"Unknown" }}</p>
+    <p><strong>Skills:</strong> {{ student.skills|join:", " }}</p>
+
+    <a href="{% url 'consultant_edit_student' student.applicant_id %}">
+        Edit Student
+    </a>
+
+    <form method="POST"
+          action="{% url 'consultant_delete_student' student.applicant_id %}"
+          onsubmit="return confirm('Delete this student and associated records?');">
+        {% csrf_token %}
+        <button type="submit">Delete Student</button>
+    </form>
+
+    <a href="{% url 'consultant_students' %}">
+        Back to Students
+    </a>
+</div>
+{% endblock %}
