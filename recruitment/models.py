@@ -71,6 +71,8 @@ class Applicant(models.Model):
     resume_path = models.FileField(upload_to='resumes/')
     resume_mime_type = models.CharField(max_length=100, blank=True)
     resume_size_kb = models.PositiveIntegerField(default=0)
+    profile_data = models.JSONField(default=dict, blank=True)
+
 
         # Resume parsing information
     parsed_resume_text = models.TextField(blank=True)

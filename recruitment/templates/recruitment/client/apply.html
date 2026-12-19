@@ -1,58 +1,623 @@
+
 {% extends 'recruitment/base.html' %}
+
 {% block content %}
-<div class="container" style="max-width:760px;">
-  <a href="{% url 'client_jobs' %}" class="btn btn-outline btn-sm" style="margin-bottom:18px;">← Back to Jobs</a>
 
-  <div class="card" style="margin-bottom:22px;" data-reveal="up">
-    <span class="badge badge-purple">{{ job.category.category_name }}</span>
-    <h2 style="margin:10px 0 4px;">{{ job.job_title }}</h2>
-    <p style="color:var(--primary); font-weight:600; margin-bottom:10px;">
-      {{ job.company_name }} • Deadline: {{ job.application_deadline|date:"d M Y" }}
-    </p>
-    <p style="color:var(--text-muted); font-size:0.92rem; margin-bottom:10px;">{{ job.description }}</p>
-    <p style="font-size:0.86rem;"><strong>Required Qualifications:</strong> {{ job.qualifications }}</p>
-  </div>
+<div class="container" style="max-width:850px;">
 
-  <div class="card" data-reveal="up" data-delay="120">
-    <h3 style="margin-bottom:18px;">Confirm Your Application</h3>
-    <form method="post" enctype="multipart/form-data">
-      {% csrf_token %}
-      <div class="grid-2">
-        <div class="form-group">
-          <label class="form-label">Applicant Name</label>
-          <input type="text" class="form-control" value="{{ applicant.name }}" readonly />
-        </div>
-        <div class="form-group">
-          <label class="form-label">Email for Interview &amp; Selection Alerts</label>
-          <input type="email" class="form-control" value="{{ applicant.email }}" readonly />
-        </div>
-      </div>
+    <a href="{% url 'client_jobs' %}" class="btn btn-outline btn-sm">
+        ← Back to Jobs
+    </a>
 
-      <div class="grid-2">
-        <div class="form-group">
-          <label class="form-label">Phone</label>
-          <input type="text" class="form-control" value="{{ applicant.phone }}" readonly />
-        </div>
-        <div class="form-group">
-          <label class="form-label">Qualification</label>
-          <input type="text" class="form-control" value="{{ applicant.qualification }}" readonly />
-        </div>
-      </div>
+    <div class="card" style="margin:20px 0;">
+        <span class="badge badge-purple">
+            {{ job.category.category_name }}
+        </span>
 
-      <div class="form-group">
-        <label class="form-label">Current Saved Resume</label>
-        <p style="font-size:0.88rem; color:var(--success); font-weight:600;">
-          📄 {{ applicant.resume_path.name }} ({{ applicant.resume_size_kb }} KB)
+        <h2>{{ job.job_title }}</h2>
+        <p>{{ job.company_name }}</p>
+        <p>{{ job.description }}</p>
+        <p><strong>Qualifications:</strong> {{ job.qualifications }}</p>
+        <p>
+            <strong>Deadline:</strong>
+            {{ job.application_deadline|date:"d M Y" }}
         </p>
-      </div>
+    </div>
 
-      <div class="form-group">
-        <label class="form-label">Upload New Resume (Optional — .pdf / .docx, max 5 MB)</label>
-        <input type="file" name="resume" accept=".pdf,.docx" class="form-control" />
-      </div>
+    <div class="card">
 
-      <button type="submit" class="btn btn-primary" style="width:100%;">Submit Application ✓</button>
-    </form>
-  </div>
+        <h3>Choose Application Method</h3>
+
+        <div style="display:flex; gap:12px; margin:18px 0;">
+
+            <button
+                type="button"
+                class="btn btn-primary"
+                onclick="setMode('auto')"
+                id="autoButton">
+                Auto Apply
+            </button>
+
+            <button
+                type="button"
+                class="btn btn-outline"
+                onclick="setMode('manual')"
+                id="manualButton">
+                Manual Apply
+            </button>
+
+        </div>
+
+        <form method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+
+            <input
+                type="hidden"
+                name="application_mode"
+                id="applicationMode"
+                value="auto"
+            >
+
+            <!-- AUTO APPLICATION SECTION -->
+            <div id="autoSection">
+
+                <h4>Resume-based Application</h4>
+
+                <p>
+                    Attach your resume. Your details will be extracted
+                    automatically before you apply.
+                </p>
+
+                <p>
+                    <strong>Current resume:</strong>
+                    {% if applicant.resume_path %}
+                        {{ applicant.resume_path.name }}
+                    {% else %}
+                        No resume uploaded
+                    {% endif %}
+                </p>
+
+            </div>
+
+            <!-- MANUAL APPLICATION SECTION -->
+            <div id="manualSection" style="display:none;">
+
+                <h4>Manual Application</h4>
+
+                <p>
+                    Enter your details manually. Resume parsing
+                    will be disabled.
+                </p>
+
+            </div>
+
+            <!-- RESUME UPLOAD -->
+            <div class="form-group" id="resumeUploadGroup">
+
+                <label class="form-label">
+                    Upload Resume (.pdf or .docx, maximum 5 MB)
+                </label>
+
+                <input
+                    type="file"
+                    name="resume"
+                    id="resumeInput"
+                    accept=".pdf,.docx"
+                    class="form-control"
+                >
+
+                <p
+                    id="resumeStatus"
+                    style="margin-top:10px;">
+                </p>
+
+            </div>
+
+            <hr style="margin:22px 0;">
+
+            <!-- PERSONAL INFORMATION -->
+            <h3>Personal Information</h3>
+
+            <div class="grid-2">
+
+                <div class="form-group">
+                    <label class="form-label">Full Name</label>
+
+                    <input
+                        type="text"
+                        name="name"
+                        class="form-control"
+                        value="{{ applicant.name|default:'' }}"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Email</label>
+
+                    <input
+                        type="email"
+                        name="email"
+                        class="form-control"
+                        value="{{ applicant.email|default:'' }}"
+                        readonly
+                    >
+                </div>
+
+            </div>
+
+            <div class="grid-2">
+
+                <div class="form-group">
+                    <label class="form-label">Phone</label>
+
+                    <input
+                        type="text"
+                        name="phone"
+                        class="form-control"
+                        value="{{ applicant.phone|default:'' }}"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">
+                        Highest Qualification
+                    </label>
+
+                    <input
+                        type="text"
+                        name="qualification"
+                        class="form-control"
+                        value="{{ applicant.qualification|default:'' }}"
+                        required
+                    >
+                </div>
+
+            </div>
+
+            <!-- EDUCATION DETAILS -->
+            <h3 style="margin-top:20px;">Education Details</h3>
+
+            <div class="grid-2">
+
+                <div class="form-group">
+                    <label class="form-label">
+                        College / Institution
+                    </label>
+
+                    <input
+                        type="text"
+                        name="college"
+                        class="form-control"
+                        value="{{ profile.college|default:'' }}"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">University</label>
+
+                    <input
+                        type="text"
+                        name="university"
+                        class="form-control"
+                        value="{{ profile.university|default:'' }}"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Course / Degree</label>
+
+                    <input
+                        type="text"
+                        name="course"
+                        class="form-control"
+                        value="{{ profile.course|default:'' }}"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Passing Year</label>
+
+                    <input
+                        type="text"
+                        name="passing_year"
+                        class="form-control"
+                        value="{{ profile.passing_year|default:'' }}"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">CGPA / Grade</label>
+
+                    <input
+                        type="text"
+                        name="grade"
+                        class="form-control"
+                        value="{{ profile.grade|default:'' }}"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Percentage</label>
+
+                    <input
+                        type="text"
+                        name="percentage"
+                        class="form-control"
+                        value="{{ profile.percentage|default:'' }}"
+                    >
+                </div>
+
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">
+                    Technical and Other Skills
+                </label>
+
+                <textarea
+                    name="skills"
+                    class="form-control"
+                    rows="3">{{ profile.skills|default:'' }}</textarea>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Education Details</label>
+
+                <textarea
+                    name="education"
+                    class="form-control"
+                    rows="4"
+                    placeholder="Degree, college, university, passing year, CGPA or percentage">{{ profile.education|default:parsed.education|default_if_none:"" }}</textarea>
+            </div>
+
+            <!-- PROFESSIONAL EXPERIENCE -->
+            <h3>Professional Experience</h3>
+
+            <div class="form-group">
+                <label class="form-label">Work Experience</label>
+
+                <textarea
+                    name="experience"
+                    class="form-control"
+                    rows="4"
+                    placeholder="Company, job title, duration and responsibilities">{{ profile.experience|default:parsed.experience|default_if_none:"" }}</textarea>
+            </div>
+
+            <!-- ADDITIONAL INFORMATION -->
+            <h3>Additional Information</h3>
+
+            <div class="form-group">
+                <label class="form-label">Certifications</label>
+
+                <textarea
+                    name="certifications"
+                    class="form-control"
+                    rows="3"
+                    placeholder="List your certifications">{{ profile.certifications|default:parsed.certifications|default_if_none:"" }}</textarea>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">
+                    Awards and Achievements
+                </label>
+
+                <textarea
+                    name="awards"
+                    class="form-control"
+                    rows="3"
+                    placeholder="List awards and achievements">{{ profile.awards|default:parsed.awards|default_if_none:"" }}</textarea>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Projects</label>
+
+                <textarea
+                    name="projects"
+                    id="projectsField"
+                    class="form-control"
+                    rows="3">{{ profile.projects|default:'' }}</textarea>
+            </div>
+
+           
+              <!-- PROFESSIONAL LINKS -->
+              <h3 style="margin-top:20px;">Professional Links</h3>
+
+              <div class="grid-2">
+
+                  <div class="form-group">
+                      <label class="form-label" for="linkedin">
+                          LinkedIn Profile
+                      </label>
+
+                      <input
+                          type="url"
+                          name="linkedin"
+                          id="linkedin"
+                          class="form-control"
+                          placeholder="https://linkedin.com/in/username"
+                      >
+                  </div>
+
+                  <div class="form-group">
+                      <label class="form-label" for="github">
+                          GitHub Profile
+                      </label>
+
+                      <input
+                          type="url"
+                          name="github"
+                          id="github"
+                          class="form-control"
+                          placeholder="https://github.com/username"
+                      >
+                  </div>
+
+              </div>
+
+
+            <div class="form-group">
+                <label class="form-label">Portfolio Website</label>
+
+                <input
+                    type="url"
+                    name="portfolio"
+                    class="form-control"
+                    value="{{ profile.portfolio|default:'' }}"
+                >
+            </div>
+
+            <!-- SUBMIT -->
+            <button
+                type="submit"
+                class="btn btn-primary"
+                style="width:100%; margin-top:20px;">
+                Submit Application →
+            </button>
+
+        </form>
+
+    </div>
+
 </div>
+
+<script>
+
+// Switch between Auto Apply and Manual Apply.
+function setMode(mode) {
+
+    const modeInput = document.getElementById('applicationMode');
+    const autoSection = document.getElementById('autoSection');
+    const manualSection = document.getElementById('manualSection');
+    const autoButton = document.getElementById('autoButton');
+    const manualButton = document.getElementById('manualButton');
+    const resumeStatus = document.getElementById('resumeStatus');
+
+    if (!modeInput || !autoSection || !manualSection) {
+        console.error('Application mode elements are missing.');
+        return;
+    }
+
+    modeInput.value = mode;
+
+    autoSection.style.display =
+        mode === 'auto' ? 'block' : 'none';
+
+    manualSection.style.display =
+        mode === 'manual' ? 'block' : 'none';
+
+    autoButton.className =
+        mode === 'auto' ? 'btn btn-primary' : 'btn btn-outline';
+
+    manualButton.className =
+        mode === 'manual' ? 'btn btn-primary' : 'btn btn-outline';
+
+    if (resumeStatus) {
+        resumeStatus.textContent = '';
+    }
+}
+
+
+// Resume upload and automatic parsing.
+document.addEventListener('DOMContentLoaded', function () {
+
+    const resumeInput = document.getElementById('resumeInput');
+    const resumeStatus = document.getElementById('resumeStatus');
+    const applicationMode = document.getElementById('applicationMode');
+
+    if (!resumeInput || !resumeStatus || !applicationMode) {
+        console.error('Resume upload elements are missing.');
+        return;
+    }
+
+  const fieldNames = [
+    'name',
+    'email',
+    'phone',
+    'linkedin',
+    'github',
+    'qualification',
+    'college',
+    'university',
+    'course',
+    'passing_year',
+    'grade',
+    'percentage',
+    'skills',
+    'education',
+    'experience',
+    'certifications',
+    'awards',
+    'projects'
+];
+
+
+    resumeInput.addEventListener('change', async function () {
+
+        const file = resumeInput.files[0];
+
+        if (!file) {
+            return;
+        }
+
+        // Do not parse in manual mode.
+        if (applicationMode.value !== 'auto') {
+            resumeStatus.textContent =
+                'Manual mode selected. Resume will not be parsed.';
+
+            resumeStatus.style.color = '#666';
+            return;
+        }
+
+        // Validate file extension.
+        const extension = file.name
+            .split('.')
+            .pop()
+            .toLowerCase();
+
+        if (!['pdf', 'docx'].includes(extension)) {
+
+            resumeStatus.textContent =
+                'Please upload a PDF or DOCX file.';
+
+            resumeStatus.style.color = 'red';
+            resumeInput.value = '';
+            return;
+        }
+
+        // Validate file size.
+        if (file.size > 5 * 1024 * 1024) {
+
+            resumeStatus.textContent =
+                'Maximum resume size is 5 MB.';
+
+            resumeStatus.style.color = 'red';
+            resumeInput.value = '';
+            return;
+        }
+
+        resumeStatus.textContent =
+            'Reading your resume... Please wait.';
+
+        resumeStatus.style.color = '#2563eb';
+
+        const formData = new FormData();
+        formData.append('resume', file);
+
+        // Get CSRF token safely.
+        const csrfElement = document.querySelector(
+            '[name="csrfmiddlewaretoken"]'
+        );
+
+        if (!csrfElement) {
+
+            resumeStatus.textContent =
+                'CSRF token not found. Refresh the page and try again.';
+
+            resumeStatus.style.color = 'red';
+            console.error('CSRF token element not found.');
+            return;
+        }
+
+        const csrfToken = csrfElement.value;
+
+        const controller = new AbortController();
+
+        const timeoutId = setTimeout(function () {
+            controller.abort();
+        }, 45000);
+
+        try {
+
+            const response = await fetch('/client/parse-resume/', {
+
+                method: 'POST',
+
+                headers: {
+                    'X-CSRFToken': csrfToken
+                },
+
+                body: formData,
+
+                signal: controller.signal
+
+            });
+
+            const contentType =
+                response.headers.get('content-type') || '';
+
+            if (!contentType.includes('application/json')) {
+
+                throw new Error(
+                    'Server returned a non-JSON response. Check the Django URL and login status.'
+                );
+            }
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+
+                throw new Error(
+                    result.error || 'Resume parsing failed.'
+                );
+            }
+
+            const data = result.data;
+
+            // Populate matching form fields.
+            fieldNames.forEach(function (fieldName) {
+
+                const field = document.querySelector(
+                    '[name="' + fieldName + '"]'
+                );
+
+                if (
+                    field &&
+                    data[fieldName] !== undefined &&
+                    data[fieldName] !== null &&
+                    String(data[fieldName]).trim() !== ''
+                ) {
+                    field.value = Array.isArray(data[fieldName])
+                        ? data[fieldName].join(', ')
+                        : data[fieldName];
+                }
+
+            });
+
+            resumeStatus.textContent =
+                '✓ Resume parsed successfully! Review your populated details before applying.';
+
+            resumeStatus.style.color = 'green';
+
+        } catch (error) {
+
+            console.error('Resume parsing error:', error);
+
+            if (error.name === 'AbortError') {
+
+                resumeStatus.textContent =
+                    'Resume parsing timed out after 45 seconds. Check the Django terminal.';
+
+            } else {
+
+                resumeStatus.textContent =
+                    '✗ ' + error.message;
+
+            }
+
+            resumeStatus.style.color = 'red';
+
+        } finally {
+
+            clearTimeout(timeoutId);
+
+        }
+
+    });
+
+});
+
+</script>
+
 {% endblock %}

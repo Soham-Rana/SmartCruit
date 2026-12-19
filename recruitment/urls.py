@@ -13,6 +13,7 @@ urlpatterns = [
     path('client/jobs/', views.client_jobs, name='client_jobs'),
     path('client/apply/<int:job_id>/', views.client_apply, name='client_apply'),
     path('client/tracker/', views.client_tracker, name='client_tracker'),
+    path('client/parse-resume/',views.parse_resume_ajax,name='parse_resume_ajax'),
 
     # Admin Portal
     path('admin-portal/', views.admin_dashboard, name='admin_dashboard'),

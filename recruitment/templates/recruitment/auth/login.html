@@ -13,6 +13,7 @@
     <div id="clientLogin" class="tab-panel active">
       <form method="post">
         {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
         <input type="hidden" name="login_role" value="client" />
         <div class="form-group">
           <label class="form-label">Applicant Email</label>
@@ -29,6 +30,7 @@
     <div id="adminLogin" class="tab-panel">
       <form method="post">
         {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
         <input type="hidden" name="login_role" value="admin" />
         <div class="form-group">
           <label class="form-label">Admin Email or Username</label>
@@ -43,7 +45,10 @@
     </div>
 
     <p style="text-align:center; margin-top:18px; font-size:0.88rem; color:var(--text-muted);">
-      New applicant? <a href="{% url 'register' %}" style="color:var(--primary); font-weight:600;">Create an account</a>
+        New applicant? <a href="{% url 'register' %}?next={{ next|urlencode }}"
+        style="color:var(--primary); font-weight:600;">
+          Create an account
+        </a>
     </p>
   </div>
 </div>
