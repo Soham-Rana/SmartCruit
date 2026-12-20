@@ -22,77 +22,206 @@
         <span class="badge bg-success">Account Approved</span>
     </div>
 
-    <!-- Statistics -->
+    <!-- Main Dashboard Layout -->
     <div class="row">
 
-        <div class="col-md-4">
-            <div class="card" style="padding: 22px; margin-bottom: 20px;">
-                <h3>My Colleges</h3>
-                <h2>{{ college_count|default:0 }}</h2>
-                <p>Colleges managed by you</p>
-                <a href="{% url 'consultant_colleges' %}"
-                   class="btn btn-primary">
-                    Manage Colleges
-                </a>
+        <!-- Left Side: Statistics -->
+        <div class="col-lg-8">
+
+            <div class="row">
+
+                <div class="col-md-4">
+                    <div class="card h-100" style="padding: 22px; margin-bottom: 20px;">
+                        <h3>My Colleges</h3>
+                        <h2>{{ college_count|default:0 }}</h2>
+                        <p>Colleges managed by you</p>
+
+                        <a href="{% url 'consultant_colleges' %}"
+                           class="btn btn-primary mt-auto">
+                            Manage Colleges
+                        </a>
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="card h-100" style="padding: 22px; margin-bottom: 20px;">
+                        <h3>Total Students</h3>
+                        <h2>{{ student_count|default:0 }}</h2>
+                        <p>Students in your database</p>
+
+                        <a href="{% url 'consultant_students' %}"
+                           class="btn btn-primary mt-auto">
+                            View Students
+                        </a>
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="card h-100" style="padding: 22px; margin-bottom: 20px;">
+                        <h3>Applications</h3>
+                        <h2>{{ application_count|default:0 }}</h2>
+                        <p>Applications submitted by you</p>
+                    </div>
+                </div>
+
             </div>
+
         </div>
 
-        <div class="col-md-4">
-            <div class="card" style="padding: 22px; margin-bottom: 20px;">
-                <h3>Total Students</h3>
-                <h2>{{ student_count|default:0 }}</h2>
-                <p>Students in your database</p>
-                <a href="{% url 'consultant_students' %}"
-                   class="btn btn-primary">
-                    View Students
-                </a>
-            </div>
-        </div>
 
-        <div class="col-md-4">
-            <div class="card" style="padding: 22px; margin-bottom: 20px;">
-                <h3>Applications</h3>
-                <h2>{{ application_count|default:0 }}</h2>
-                <p>Applications submitted by you</p>
-            </div>
-        </div>
+<!-- Floating Quick Actions Menu -->
+<style>
+    .quick-actions-panel {
+    width: 230px;
+    padding: 12px;
+    background: var(--bg-elevated);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-lg);
+
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(15px) scale(0.95);
+    transition: all 0.25s ease;
+}
+
+.quick-actions-panel.show {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0) scale(1);
+}
+
+.quick-action-link {
+    display: block;
+    padding: 11px 14px;
+    margin: 5px 0;
+    border-radius: 9px;
+    background: var(--bg);
+    color: var(--text);
+    text-decoration: none;
+    transition: var(--transition);
+}
+
+.quick-actions-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 14px 22px;
+    min-height: 52px;
+    min-width: 170px;
+    border: none;
+    border-radius: 30px;
+    background: #2563eb;
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(37, 99, 235, 0.3);
+    transition: all 0.25s ease;
+}
+
+.quick-actions-toggle:hover {
+    background: #1d4ed8;
+    transform: translateY(-2px);
+}
+
+.quick-actions-toggle:active {
+    transform: scale(0.97);
+}
+
+.quick-actions-widget {
+    position: fixed;
+    right: 28px;
+    bottom: 30px;
+    z-index: 1050;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}   
+</style>
+
+<div class="quick-actions-widget">
+
+    <!-- Hidden Actions -->
+    <div class="quick-actions-panel" id="quickActionsPanel"
+         aria-hidden="true">
+
+        <a href="{% url 'consultant_add_college' %}"
+           class="quick-action-link">
+            <span>＋</span> Add College
+        </a>
+
+        <a href="{% url 'consultant_colleges' %}"
+           class="quick-action-link">
+            <span>▤</span> Manage Colleges
+        </a>
+
+        <a href="{% url 'consultant_add_student' %}"
+           class="quick-action-link">
+            <span>＋</span> Add Student
+        </a>
+
+        <a href="{% url 'consultant_students' %}"
+           class="quick-action-link">
+            <span>♙</span> Student Database
+        </a>
 
     </div>
 
-    <!-- Quick Actions -->
-    <div class="card" style="padding: 25px; margin-top: 15px;">
+    <!-- Main Toggle Button -->
+    <button type="button"
+            class="quick-actions-toggle"
+            id="quickActionsToggle"
+            aria-expanded="false"
+            aria-controls="quickActionsPanel">
 
-        <h3>Quick Actions</h3>
-        <p>Manage your placement activities.</p>
+        <span class="quick-actions-icon">＋</span>
+        Quick Actions
 
-        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+    </button>
 
-            <a href="{% url 'consultant_add_college' %}"
-               class="btn btn-primary">
-                + Add College
-            </a>
+</div>
 
-            <a href="{% url 'consultant_colleges' %}"
-               class="btn btn-primary">
-                Manage Colleges
-            </a>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
 
-            <a href="{% url 'consultant_add_student' %}"
-               class="btn btn-primary">
-                + Add Student
-            </a>
+    const toggle = document.getElementById("quickActionsToggle");
+    const panel = document.getElementById("quickActionsPanel");
 
-            <a href="{% url 'consultant_students' %}"
-               class="btn btn-primary">
-                Student Database
-            </a>
+    if (!toggle || !panel) return;
 
-        </div>
+    function setMenu(open) {
+        panel.classList.toggle("show", open);
+        toggle.classList.toggle("active", open);
+        toggle.setAttribute("aria-expanded", open);
+        panel.setAttribute("aria-hidden", !open);
+    }
 
-    </div>
+    toggle.addEventListener("click", function () {
+        const isOpen = toggle.getAttribute("aria-expanded") === "true";
+        setMenu(!isOpen);
+    });
+
+    document.addEventListener("click", function (event) {
+        if (!event.target.closest(".quick-actions-widget")) {
+            setMenu(false);
+        }
+    });
+
+    document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") {
+            setMenu(false);
+        }
+    });
+
+});
+</script>
+
 
     <!-- Account Information -->
-    <div class="card" style="padding: 25px; margin-top: 25px;">
+    <div class="card" style="padding: 25px; margin-top: 10px;">
 
         <h3>Organization Information</h3>
 

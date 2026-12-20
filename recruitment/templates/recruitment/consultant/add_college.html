@@ -2,23 +2,688 @@
 {% extends 'recruitment/base.html' %}
 
 {% block content %}
-<div class="container">
+
+<style>
+    .college-form {
+        max-width: 650px;
+        margin: 30px auto;
+    }
+
+    .field-group {
+        margin-bottom: 24px;
+    }
+
+    .field-group label {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: 600;
+    }
+
+    .autocomplete-wrapper {
+        position: relative;
+    }
+
+    .autocomplete-wrapper input {
+        width: 100%;
+        padding: 12px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--bg-elevated);
+        color: var(--text);
+        box-sizing: border-box;
+    }
+
+    .autocomplete-wrapper input:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
+
+    .autocomplete-results {
+        display: none;
+        position: absolute;
+        top: calc(100% + 4px);
+        left: 0;
+        right: 0;
+        z-index: 1000;
+        max-height: 280px;
+        overflow-y: auto;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.12);
+    }
+
+    .autocomplete-item {
+        padding: 12px;
+        cursor: pointer;
+        color: var(--text);
+    }
+
+    .autocomplete-item:hover,
+    .autocomplete-item.active {
+        background: var(--bg);
+    }
+
+    .autocomplete-message {
+        padding: 12px;
+        color: var(--text-muted);
+    }
+
+    .field-help {
+        display: block;
+        margin-top: 7px;
+        font-size: 13px;
+        color: var(--text-muted);
+    }
+
+    .college-form button {
+        padding: 12px 22px;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+    }
+
+    .college-form button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+</style>
+
+<div class="container college-form">
+
     <h1>Add College</h1>
 
-    <form method="POST">
+    <form method="POST" id="collegeForm">
         {% csrf_token %}
 
-        <label>College Name</label>
-        <input type="text" name="college_name" required>
+        <!-- CITY AUTOCOMPLETE -->
 
-        <label>Location</label>
-        <input type="text" name="location" required>
+        <div class="field-group">
 
-        <button type="submit">Save College</button>
+            <label for="citySearch">Location</label>
+
+            <div class="autocomplete-wrapper">
+
+                <input
+                    type="text"
+                    id="citySearch"
+                    placeholder="Search city or state..."
+                    autocomplete="off"
+                    required
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                    aria-controls="cityResults"
+                >
+
+                <input
+                    type="hidden"
+                    name="city"
+                    id="cityId"
+                    required
+                >
+
+                <div
+                    id="cityResults"
+                    class="autocomplete-results"
+                    role="listbox"
+                ></div>
+
+            </div>
+
+            <small class="field-help" id="cityHelp">
+                Type at least two characters to search cities.
+            </small>
+
+        </div>
+
+        <!-- COLLEGE AUTOCOMPLETE -->
+
+        <div class="field-group">
+
+            <label for="collegeSearch">College Name</label>
+
+            <div class="autocomplete-wrapper">
+
+                <input
+                    type="text"
+                    id="collegeSearch"
+                    placeholder="Select a city first"
+                    autocomplete="off"
+                    disabled
+                    required
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                    aria-controls="collegeResults"
+                >
+
+                <input
+                    type="hidden"
+                    name="college_name"
+                    id="collegeId"
+                    required
+                >
+
+                <div
+                    id="collegeResults"
+                    class="autocomplete-results"
+                    role="listbox"
+                ></div>
+
+            </div>
+
+            <small class="field-help" id="collegeHelp">
+                Select a city to view its available colleges.
+            </small>
+
+        </div>
+
+        <button type="submit" id="saveCollege" disabled>
+            Save College
+        </button>
+
     </form>
+
+    <br>
 
     <a href="{% url 'consultant_colleges' %}">
         Back to Colleges
     </a>
+
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const citySearch = document.getElementById('citySearch');
+    const cityId = document.getElementById('cityId');
+    const cityResults = document.getElementById('cityResults');
+    const cityHelp = document.getElementById('cityHelp');
+
+    const collegeSearch = document.getElementById('collegeSearch');
+    const collegeId = document.getElementById('collegeId');
+    const collegeResults = document.getElementById('collegeResults');
+    const collegeHelp = document.getElementById('collegeHelp');
+
+    const saveButton = document.getElementById('saveCollege');
+    const form = document.getElementById('collegeForm');
+
+    let cityTimer = null;
+    let collegeTimer = null;
+
+    let cityController = null;
+    let collegeController = null;
+
+    let activeCityIndex = -1;
+    let activeCollegeIndex = -1;
+
+    // COMMON FUNCTIONS
+
+    function closeResults(box, input) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        input.setAttribute('aria-expanded', 'false');
+    }
+
+    function showMessage(box, input, message) {
+
+        box.innerHTML = '';
+
+        const item = document.createElement('div');
+        item.className = 'autocomplete-message';
+        item.textContent = message;
+
+        box.appendChild(item);
+        box.style.display = 'block';
+
+        input.setAttribute('aria-expanded', 'true');
+    }
+
+    function createResult(box, label, callback) {
+
+        const item = document.createElement('div');
+
+        item.className = 'autocomplete-item';
+        item.textContent = label;
+        item.setAttribute('role', 'option');
+
+        item.addEventListener('click', callback);
+
+        box.appendChild(item);
+    }
+
+    function resetCollege() {
+
+        clearTimeout(collegeTimer);
+
+        if (collegeController) {
+            collegeController.abort();
+            collegeController = null;
+        }
+
+        collegeSearch.value = '';
+        collegeId.value = '';
+
+        collegeSearch.disabled = true;
+        collegeSearch.placeholder = 'Select a city first';
+
+        collegeHelp.textContent =
+            'Select a city to view its available colleges.';
+
+        saveButton.disabled = true;
+
+        activeCollegeIndex = -1;
+
+        closeResults(collegeResults, collegeSearch);
+    }
+
+    // COLLEGE LOADING AND SEARCHING
+
+    async function loadColleges(cityID, query = '') {
+
+        if (collegeController) {
+            collegeController.abort();
+        }
+
+        collegeController = new AbortController();
+
+        collegeHelp.textContent = query
+            ? 'Searching colleges...'
+            : 'Loading available colleges...';
+
+        try {
+
+            const params = new URLSearchParams();
+
+            if (query) {
+                params.set('q', query);
+            }
+
+            const response = await fetch(
+                `/consultant/colleges/by-city/${cityID}/?${params}`,
+                {
+                    signal: collegeController.signal
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error('Unable to load colleges.');
+            }
+
+            const data = await response.json();
+
+            // Ignore outdated responses.
+
+            if (
+                cityId.value !== String(cityID) ||
+                collegeSearch.value.trim() !== query
+            ) {
+                return;
+            }
+
+            collegeResults.innerHTML = '';
+            activeCollegeIndex = -1;
+
+            if (!data.colleges.length) {
+
+                showMessage(
+                    collegeResults,
+                    collegeSearch,
+                    query
+                        ? 'No matching colleges found.'
+                        : 'No colleges available in this city.'
+                );
+
+                collegeHelp.textContent = 'No results found.';
+
+                return;
+            }
+
+            data.colleges.forEach(college => {
+
+                createResult(
+                    collegeResults,
+                    college.college_name,
+                    function () {
+
+                        collegeSearch.value = college.college_name;
+                        collegeId.value = college.id;
+
+                        saveButton.disabled = false;
+
+                        closeResults(
+                            collegeResults,
+                            collegeSearch
+                        );
+
+                        collegeHelp.textContent =
+                            'Selected: ' + college.college_name;
+
+                    }
+                );
+
+            });
+
+            collegeResults.style.display = 'block';
+
+            collegeSearch.setAttribute('aria-expanded', 'true');
+
+            collegeHelp.textContent = query
+                ? data.colleges.length + ' matching colleges found.'
+                : data.colleges.length + ' colleges available.';
+
+        } catch (error) {
+
+            if (error.name !== 'AbortError') {
+
+                console.error(error);
+
+                collegeHelp.textContent =
+                    'Unable to load colleges. Please try again.';
+
+            }
+
+        }
+
+    }
+
+    // CITY SEARCH
+
+    citySearch.addEventListener('input', function () {
+
+        clearTimeout(cityTimer);
+
+        cityId.value = '';
+
+        resetCollege();
+
+        const query = this.value.trim();
+
+        if (cityController) {
+            cityController.abort();
+            cityController = null;
+        }
+
+        closeResults(cityResults, citySearch);
+
+        if (query.length < 2) {
+
+            cityHelp.textContent =
+                'Type at least two characters to search cities.';
+
+            return;
+        }
+
+        cityHelp.textContent = 'Searching cities...';
+
+        cityTimer = setTimeout(async function () {
+
+            cityController = new AbortController();
+
+            try {
+
+                const params = new URLSearchParams({
+                    q: query
+                });
+
+                const response = await fetch(
+                    "{% url 'search_cities' %}?" + params,
+                    {
+                        signal: cityController.signal
+                    }
+                );
+
+                if (!response.ok) {
+                    throw new Error('City search failed.');
+                }
+
+                const data = await response.json();
+
+                if (citySearch.value.trim() !== query) {
+                    return;
+                }
+
+                cityResults.innerHTML = '';
+                activeCityIndex = -1;
+
+                if (!data.cities.length) {
+
+                    showMessage(
+                        cityResults,
+                        citySearch,
+                        'No matching cities found.'
+                    );
+
+                    cityHelp.textContent = 'No results found.';
+
+                    return;
+                }
+
+                data.cities.forEach(city => {
+
+                    createResult(
+                        cityResults,
+                        city.label,
+                        function () {
+
+                            citySearch.value = city.label;
+                            cityId.value = String(city.id);
+
+                            closeResults(
+                                cityResults,
+                                citySearch
+                            );
+
+                            collegeSearch.disabled = false;
+
+                            collegeSearch.placeholder =
+                                'Search colleges...';
+
+                            collegeSearch.value = '';
+                            collegeId.value = '';
+
+                            saveButton.disabled = true;
+
+                            cityHelp.textContent =
+                                'Selected location: ' + city.label;
+
+                            collegeSearch.focus();
+
+                            // Immediately display available colleges.
+
+                            loadColleges(String(city.id), '');
+
+                        }
+                    );
+
+                });
+
+                cityResults.style.display = 'block';
+
+                citySearch.setAttribute('aria-expanded', 'true');
+
+                cityHelp.textContent =
+                    data.cities.length + ' matching cities found.';
+
+            } catch (error) {
+
+                if (error.name !== 'AbortError') {
+
+                    console.error(error);
+
+                    cityHelp.textContent =
+                        'Unable to search cities. Please try again.';
+
+                }
+
+            }
+
+        }, 250);
+
+    });
+
+    // COLLEGE SEARCH
+
+    collegeSearch.addEventListener('input', function () {
+
+        clearTimeout(collegeTimer);
+
+        collegeId.value = '';
+        saveButton.disabled = true;
+
+        const selectedCity = cityId.value;
+        const query = this.value.trim();
+
+        if (!selectedCity) {
+            return;
+        }
+
+        closeResults(collegeResults, collegeSearch);
+
+        // Empty query restores the initial college list.
+
+        if (!query) {
+
+            loadColleges(selectedCity, '');
+
+            return;
+        }
+
+        collegeTimer = setTimeout(function () {
+
+            loadColleges(selectedCity, query);
+
+        }, 250);
+
+    });
+
+    // KEYBOARD NAVIGATION
+
+    function enableKeyboard(input, box, getIndex, setIndex) {
+
+        input.addEventListener('keydown', function (event) {
+
+            const items =
+                box.querySelectorAll('.autocomplete-item');
+
+            if (!items.length) {
+                return;
+            }
+
+            let index = getIndex();
+
+            if (event.key === 'ArrowDown') {
+
+                event.preventDefault();
+
+                index = (index + 1) % items.length;
+
+            } else if (event.key === 'ArrowUp') {
+
+                event.preventDefault();
+
+                index = index <= 0
+                    ? items.length - 1
+                    : index - 1;
+
+            } else if (event.key === 'Enter') {
+
+                if (index >= 0) {
+
+                    event.preventDefault();
+
+                    items[index].click();
+
+                }
+
+                return;
+
+            } else if (event.key === 'Escape') {
+
+                closeResults(box, input);
+
+                return;
+
+            } else {
+
+                return;
+
+            }
+
+            setIndex(index);
+
+            items.forEach((item, i) => {
+
+                item.classList.toggle(
+                    'active',
+                    i === index
+                );
+
+            });
+
+            items[index].scrollIntoView({
+                block: 'nearest'
+            });
+
+        });
+
+    }
+
+    enableKeyboard(
+        citySearch,
+        cityResults,
+        () => activeCityIndex,
+        value => activeCityIndex = value
+    );
+
+    enableKeyboard(
+        collegeSearch,
+        collegeResults,
+        () => activeCollegeIndex,
+        value => activeCollegeIndex = value
+    );
+
+    // CLOSE RESULTS WHEN CLICKING OUTSIDE
+
+    document.addEventListener('click', function (event) {
+
+        if (
+            !citySearch.contains(event.target) &&
+            !cityResults.contains(event.target)
+        ) {
+
+            closeResults(cityResults, citySearch);
+
+        }
+
+        if (
+            !collegeSearch.contains(event.target) &&
+            !collegeResults.contains(event.target)
+        ) {
+
+            closeResults(collegeResults, collegeSearch);
+
+        }
+
+    });
+
+    // FORM VALIDATION
+
+    form.addEventListener('submit', function (event) {
+
+        if (!cityId.value || !collegeId.value) {
+
+            event.preventDefault();
+
+            alert('Please select a valid city and college.');
+
+        }
+
+    });
+
+});
+
+</script>
+
 {% endblock %}

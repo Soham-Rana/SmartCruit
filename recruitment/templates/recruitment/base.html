@@ -135,24 +135,28 @@
                 Students
             </a>
 
-        {% else %}
+       {% else %}
 
-            <a href="{% url 'home' %}"
-               class="nav-link {% if current == 'home' %}active{% endif %}">
-                Home
+        <a href="{% url 'home' %}"
+          class="nav-link {% if current == 'home' %}active{% endif %}">
+            Home
+        </a>
+
+        <a href="{% url 'client_jobs' %}" class="nav-link">
+            Client Portal
+        </a>
+
+        <a href="{% url 'consultant_dashboard' %}" class="nav-link">
+            Consultant Portal
+        </a>
+
+        {% if user.is_staff %}
+            <a href="{% url 'admin_login' %}" class="nav-link">
+                Admin Portal
             </a>
+    {% endif %}
 
-            <a href="{% url 'client_jobs' %}" class="nav-link">
-                Client Portal
-            </a>
-
-            {% if user.is_staff %}
-                <a href="{% url 'admin_dashboard' %}" class="nav-link">
-                    Admin Portal
-                </a>
-            {% endif %}
-
-        {% endif %}
+{% endif %}
 
     {% endwith %}
 </div>

@@ -177,6 +177,43 @@ class ConsultantProfile(models.Model):
         )
 
 
+class City(models.Model):
+    city_name = models.CharField(max_length=150)
+    state_name = models.CharField(max_length=150)
+
+    class Meta:
+        ordering = ['city_name']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['city_name', 'state_name'],
+                name='unique_city_state'
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.city_name}, {self.state_name}"
+
+
+class InstitutionDirectory(models.Model):
+    city = models.ForeignKey(
+        City,
+        on_delete=models.CASCADE,
+        related_name='institutions'
+    )
+    college_name = models.CharField(max_length=250)
+
+    class Meta:
+        ordering = ['college_name']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['city', 'college_name'],
+                name='unique_institution_per_city'
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.college_name} ({self.city})"
+
 # ============================================================
 # 5. COLLEGE
 # ============================================================
@@ -194,6 +231,22 @@ class College(models.Model):
     location = models.CharField(max_length=200)
 
     created_at = models.DateTimeField(auto_now_add=True)
+
+    city = models.ForeignKey(
+    City,
+    on_delete=models.SET_NULL,
+    null=True,
+    blank=True,
+    related_name='consultant_colleges'
+    )
+
+    directory_entry = models.ForeignKey(
+    InstitutionDirectory,
+    on_delete=models.SET_NULL,
+    null=True,
+    blank=True,
+    related_name='consultant_college_records'
+    )
 
     class Meta:
         constraints = [

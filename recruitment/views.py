@@ -15,9 +15,10 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpResponse, FileResponse, Http404
+from django.http import HttpResponse, FileResponse, Http404, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
+
 
 from .models import (
     Applicant,
@@ -31,7 +32,13 @@ from .models import (
     ConsultantProfile,
     College,
     BulkApplicationBatch,
+    StudentImportBatch,
+    JobEligibilityCriteria,
+    StudentConsent,
+    City,
+    InstitutionDirectory,
 )
+
 
 from .services.extractor import (
     extract_from_csv,
@@ -51,6 +58,8 @@ import io
 import json
 from openpyxl import load_workbook
 from django.db import IntegrityError
+
+
 
 ALLOWED_RESUME_EXTS = {'.pdf', '.docx'}
 MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
@@ -228,6 +237,63 @@ def register_view(request):
         request,
         'recruitment/auth/register.html',
         {'portal': 'public'},
+    )
+
+# ============================================================
+# ADMIN REGISTRATION AND LOGIN
+# ============================================================
+
+def admin_login(request):
+
+    if request.user.is_authenticated:
+        if request.user.is_staff:
+            return redirect('admin_dashboard')
+
+        messages.error(
+            request,
+            "Please use an Admin account to access this portal."
+        )
+        return redirect('login')
+
+    if request.method == 'POST':
+
+        email = request.POST.get('email', '').strip().lower()
+        password = request.POST.get('password', '')
+
+        user_obj = (
+            User.objects.filter(email__iexact=email).first()
+            or User.objects.filter(username__iexact=email).first()
+        )
+
+        user = (
+            authenticate(
+                request,
+                username=user_obj.username,
+                password=password
+            )
+            if user_obj else None
+        )
+
+        if user is None or not user.is_staff:
+            messages.error(
+                request,
+                "Invalid Admin email/username or password."
+            )
+            return redirect('admin_login')
+
+        login(request, user)
+
+        messages.success(
+            request,
+            f"Welcome back, Admin ({user.username})!"
+        )
+
+        return redirect('admin_dashboard')
+
+    return render(
+        request,
+        'recruitment/admin_portal/login.html',
+        {'portal': 'public'}
     )
 
 
@@ -912,19 +978,34 @@ def consultant_add_college(request):
     consultant = request.user.consultant_profile
 
     if request.method == 'POST':
-        college_name = request.POST.get('college_name', '').strip()
-        location = request.POST.get('location', '').strip()
+        city_id = request.POST.get('city')
+        institution_id = request.POST.get('college_name')
 
-        if not college_name:
-            messages.error(request, "College name is required.")
+        if not city_id or not institution_id:
+            messages.error(
+                request,
+                "Please select both a city and a college."
+            )
+            return redirect('consultant_add_college')
 
-        elif College.objects.filter(
+        city = get_object_or_404(City, id=city_id)
+
+        institution = get_object_or_404(
+            InstitutionDirectory,
+            id=institution_id,
+            city=city
+        )
+
+        college_name = institution.college_name
+        location = f"{city.city_name}, {city.state_name}"
+
+        if College.objects.filter(
             consultant=consultant,
             college_name__iexact=college_name,
         ).exists():
             messages.error(
                 request,
-                "You have already added a college with this name.",
+                "You have already added a college with this name."
             )
 
         else:
@@ -932,19 +1013,40 @@ def consultant_add_college(request):
                 consultant=consultant,
                 college_name=college_name,
                 location=location,
+                city=city,
+                directory_entry=institution,
             )
 
             messages.success(
                 request,
-                f"{college_name} was added successfully.",
+                f"{college_name} was added successfully."
             )
+
             return redirect('consultant_colleges')
+
+    cities = City.objects.all()
 
     return render(
         request,
         'recruitment/consultant/add_college.html',
-        {'portal': 'consultant'},
+        {
+            'portal': 'consultant',
+            'cities': cities,
+        }
     )
+
+
+@consultant_required
+def get_colleges_by_city(request, city_id):
+    city = get_object_or_404(City, id=city_id)
+
+    institutions = InstitutionDirectory.objects.filter(
+        city=city
+    ).values('id', 'college_name')
+
+    return JsonResponse({
+        'colleges': list(institutions)
+    })
 
 
 # ============================================================
@@ -2854,3 +2956,51 @@ def consultant_bulk_apply_confirm(request):
             'excluded_count': len(preview['rows']) - len(preview['eligible_ids']),
         }
     )
+
+@consultant_required
+def search_cities(request):
+    query = request.GET.get('q', '').strip()
+
+    if len(query) < 2:
+        return JsonResponse({'cities': []})
+
+    cities = City.objects.filter(
+        Q(city_name__icontains=query) |
+        Q(state_name__icontains=query)
+    ).order_by('city_name', 'state_name')[:20]
+
+    return JsonResponse({
+        'cities': [
+            {
+                'id': city.id,
+                'city_name': city.city_name,
+                'state_name': city.state_name,
+                'label': f"{city.city_name}, {city.state_name}"
+            }
+            for city in cities
+        ]
+    })
+
+
+@consultant_required
+def get_colleges_by_city(request, city_id):
+    query = request.GET.get('q', '').strip()
+
+    institutions = InstitutionDirectory.objects.filter(
+        city_id=city_id
+    )
+
+    if query:
+        institutions = institutions.filter(
+            college_name__icontains=query
+        )
+
+    institutions = institutions.order_by(
+        'college_name'
+    )[:50]
+
+    return JsonResponse({
+        'colleges': list(
+            institutions.values('id', 'college_name')
+        )
+    })

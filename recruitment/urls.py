@@ -79,6 +79,15 @@ urlpatterns = [
         name='admin_consultants'
     ),
 
+
+    # Admin Authentication
+    path(
+        'admin/login/',
+        views.admin_login,
+        name='admin_login'
+    ),
+
+
     # Consultant Authentication
     path(
         'consultant/register/',
@@ -157,5 +166,17 @@ urlpatterns = [
     'consultant/bulk-apply/confirm/',
     views.consultant_bulk_apply_confirm,
     name='consultant_bulk_apply_confirm'
+    ),
+
+    path(
+    'consultant/cities/search/',
+    views.search_cities,
+    name='search_cities'
+    ),
+
+    path(
+    'consultant/colleges/by-city/<int:city_id>/',
+    views.get_colleges_by_city,
+    name='get_colleges_by_city'
     ),
 ]
