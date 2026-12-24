@@ -325,6 +325,11 @@ class Applicant(models.Model):
         blank=True
     )
 
+    profile_data = models.JSONField(
+    default=dict,
+    blank=True
+    )
+
     RESUME_PARSE_STATUS_CHOICES = [
         ('PENDING', 'Pending'),
         ('COMPLETED', 'Completed'),
@@ -472,6 +477,7 @@ class StudentImportBatch(models.Model):
         ('EXCEL', 'Excel File'),
         ('PDF', 'PDF Document'),
         ('URL', 'Webpage URL'),
+        ('DOCX', 'Word Document'),
     ]
 
     STATUS_CHOICES = [

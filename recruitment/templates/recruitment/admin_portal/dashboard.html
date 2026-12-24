@@ -43,6 +43,18 @@
 
   <!-- Quick Portal Navigation Cards -->
   <div class="grid-3">
+
+    <div class="card card-hover" data-reveal="up">
+        <h3>📋 Job Advertisement Management</h3>
+        <p>
+            Manually create job advertisements, edit imported jobs,
+            configure eligibility criteria and manage publication status.
+        </p>
+        <a href="{% url 'admin_job_list' %}" class="btn btn-primary btn-sm">
+            Manage Jobs →
+        </a>
+    </div>
+
     <div class="card card-hover" data-reveal="up" data-delay="0">
       <h3>📥 Import &amp; Scrape Jobs</h3>
       <p style="color:var(--text-muted); font-size:0.9rem; margin:10px 0 18px;">Upload CSV/PDF files or scrape webpages with live preview &amp; duplicate skipping.</p>

@@ -2,34 +2,125 @@
 {% extends 'recruitment/base.html' %}
 
 {% block content %}
-<div class="container">
-    <h1>{{ student.name }}</h1>
+<div class="container mt-4">
 
-    <p><strong>Email:</strong> {{ student.email }}</p>
-    <p><strong>Phone:</strong> {{ student.phone }}</p>
-    <p><strong>College:</strong> {{ student.college.college_name }}</p>
-    <p><strong>Student ID:</strong> {{ student.student_id|default:"-" }}</p>
-    <p><strong>Department:</strong> {{ student.department|default:"-" }}</p>
-    <p><strong>Qualification:</strong> {{ student.qualification }}</p>
-    <p><strong>Degree:</strong> {{ student.degree|default:"-" }}</p>
-    <p><strong>Graduation:</strong> {{ student.graduation_year|default:"-" }}</p>
-    <p><strong>CGPA:</strong> {{ student.cgpa|default:"-" }}</p>
-    <p><strong>Backlogs:</strong> {{ student.backlogs|default:"Unknown" }}</p>
-    <p><strong>Skills:</strong> {{ student.skills|join:", " }}</p>
+    <h2>Edit Student</h2>
+    <p>Update the student's information below.</p>
 
-    <a href="{% url 'consultant_edit_student' student.applicant_id %}">
-        Edit Student
-    </a>
-
-    <form method="POST"
-          action="{% url 'consultant_delete_student' student.applicant_id %}"
-          onsubmit="return confirm('Delete this student and associated records?');">
+    <form method="POST">
         {% csrf_token %}
-        <button type="submit">Delete Student</button>
+
+        <div class="mb-3">
+            <label for="name">Full Name</label>
+            <input type="text" name="name" id="name"
+                   class="form-control"
+                   value="{{ student.name }}" required>
+        </div>
+
+        <div class="mb-3">
+            <label for="email">Email</label>
+            <input type="email" name="email" id="email"
+                   class="form-control"
+                   value="{{ student.email }}" required>
+        </div>
+
+        <div class="mb-3">
+            <label for="phone">Phone</label>
+            <input type="text" name="phone" id="phone"
+                   class="form-control"
+                   value="{{ student.phone }}" required>
+        </div>
+
+        <div class="mb-3">
+            <label for="qualification">Qualification</label>
+            <input type="text" name="qualification" id="qualification"
+                   class="form-control"
+                   value="{{ student.qualification }}" required>
+        </div>
+
+        <div class="mb-3">
+            <label for="degree">Degree</label>
+            <input type="text" name="degree" id="degree"
+                   class="form-control"
+                   value="{{ student.degree|default_if_none:'' }}">
+        </div>
+
+        <div class="mb-3">
+            <label for="student_id">Student ID</label>
+            <input type="text" name="student_id" id="student_id"
+                   class="form-control"
+                   value="{{ student.student_id }}">
+        </div>
+
+        <div class="mb-3">
+            <label for="department">Department</label>
+            <input type="text" name="department" id="department"
+                   class="form-control"
+                   value="{{ student.department }}">
+        </div>
+
+        <div class="mb-3">
+            <label for="college">College</label>
+            <select name="college" id="college"
+                    class="form-control" required>
+                <option value="">Select College</option>
+
+                {% for college in colleges %}
+                    <option value="{{ college.id }}"
+                        {% if student.college_id == college.id %}
+                            selected
+                        {% endif %}>
+                        {{ college.college_name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="mb-3">
+            <label for="graduation_year">Graduation Year</label>
+            <input type="number" name="graduation_year"
+                   id="graduation_year"
+                   class="form-control"
+                   value="{{ student.graduation_year|default_if_none:'' }}">
+        </div>
+
+        <div class="mb-3">
+            <label for="cgpa">CGPA</label>
+            <input type="number" name="cgpa" id="cgpa"
+                   class="form-control"
+                   step="0.01" min="0" max="10"
+                   value="{{ student.cgpa|default_if_none:'' }}">
+        </div>
+
+        <div class="mb-3">
+            <label for="backlogs">Backlogs</label>
+            <input type="number" name="backlogs" id="backlogs"
+                   class="form-control"
+                   min="0"
+                   value="{{ student.backlogs|default_if_none:'' }}">
+        </div>
+
+        <div class="mb-3">
+            <label for="skills">Skills</label>
+            <input type="text" name="skills" id="skills"
+                   class="form-control"
+                   value="{{ student.skills|join:', ' }}"
+                   placeholder="Python, C++, SQL">
+            <small class="text-muted">
+                Separate multiple skills using commas.
+            </small>
+        </div>
+
+        <button type="submit" class="btn btn-primary">
+            Save Changes
+        </button>
+
+        <a href="{% url 'consultant_student_detail' student.applicant_id %}"
+           class="btn btn-secondary">
+            Cancel
+        </a>
+
     </form>
 
-    <a href="{% url 'consultant_students' %}">
-        Back to Students
-    </a>
 </div>
 {% endblock %}

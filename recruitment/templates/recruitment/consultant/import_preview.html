@@ -3,23 +3,71 @@
 
 {% block content %}
 
+<style>
+    .import-preview-table {
+        min-width: 1900px;
+        width: 100%;
+        table-layout: auto;
+    }
+
+    .import-preview-table th,
+    .import-preview-table td {
+        vertical-align: middle;
+        padding: 10px;
+    }
+
+    /* Name */
+    .import-preview-table th:nth-child(2),
+    .import-preview-table td:nth-child(2) {
+        min-width: 220px;
+        width: 220px;
+    }
+
+    /* Email */
+    .import-preview-table th:nth-child(3),
+    .import-preview-table td:nth-child(3) {
+        min-width: 280px;
+        width: 280px;
+    }
+
+    /* Phone */
+    .import-preview-table th:nth-child(4),
+    .import-preview-table td:nth-child(4) {
+        min-width: 180px;
+        width: 180px;
+    }
+
+    .import-preview-table input.form-control {
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+</style>
+
 <div class="container" style="padding:35px 0;">
 
     <div class="card" style="padding:25px;">
         <h1>Review Student Import</h1>
 
         <p>
-            College: <strong>{{ batch.college.college_name }}</strong>
+            <strong>College:</strong>
+            {{ batch.college.college_name }}
         </p>
 
         <p>
-            File: {{ batch.source_name }}
+            <strong>Source:</strong>
+            {{ batch.source_name }}
         </p>
 
         <p>
-            Select the valid records you want to save.
-            Invalid records cannot be imported.
+            <strong>Total extracted records:</strong>
+            {{ rows|length }}
         </p>
+
+        <div class="alert alert-info">
+            Review and correct the fields before importing.
+            Only selected records will be processed.
+        </div>
     </div>
 
     <form method="POST" style="margin-top:20px;">
@@ -27,49 +75,119 @@
 
         <div class="card" style="padding:20px; overflow-x:auto;">
 
-            <table class="table">
+            <table class="table table-bordered import-preview-table">
                 <thead>
                     <tr>
                         <th>Import</th>
-                        <th>Name</th>
-                        <th>Email</th>
-                        <th>Phone</th>
+                        <th>Name *</th>
+                        <th>Email *</th>
+                        <th>Phone *</th>
+                        <th>Qualification *</th>
+                        <th>Degree</th>
+                        <th>Student ID</th>
                         <th>Department</th>
-                        <th>Graduation</th>
+                        <th>Graduation Year</th>
+                        <th>CGPA</th>
+                        <th>Backlogs</th>
+                        <th>Skills</th>
                         <th>Validation</th>
                     </tr>
                 </thead>
 
                 <tbody>
                     {% for row in rows %}
-                        <tr>
-                            <td>
-                                <input
-                                    type="checkbox"
-                                    name="selected_rows"
-                                    value="{{ forloop.counter0 }}"
-                                    {% if not row.errors %}checked{% else %}disabled{% endif %}
-                                >
-                            </td>
+                    <tr>
+                        <td>
+                            <input
+                                type="checkbox"
+                                name="selected_rows"
+                                value="{{ forloop.counter0 }}"
+                                {% if not row.errors %}checked{% endif %}
+                            >
+                        </td>
 
-                            <td>{{ row.name }}</td>
-                            <td>{{ row.email }}</td>
-                            <td>{{ row.phone }}</td>
-                            <td>{{ row.department|default:"-" }}</td>
-                            <td>{{ row.graduation_year|default:"-" }}</td>
+                        <!-- {% for field in "name,email,phone,qualification,degree,student_id,department,graduation_year,cgpa,backlogs,skills"|cut:" "|make_list %}
+                        {% endfor %} -->
 
-                            <td>
-                                {% if row.errors %}
-                                    <span style="color:#dc3545;">
-                                        {{ row.errors|join:", " }}
-                                    </span>
-                                {% else %}
-                                    <span style="color:green;">
-                                        Valid
-                                    </span>
-                                {% endif %}
-                            </td>
-                        </tr>
+                        <td>
+                            <input class="form-control"
+                                   name="row_{{ forloop.counter0 }}_name"
+                                   value="{{ row.name }}">
+                        </td>
+
+                        <td>
+                            <input class="form-control"
+                                   type="email"
+                                   name="row_{{ forloop.counter0 }}_email"
+                                   value="{{ row.email }}">
+                        </td>
+
+                        <td>
+                            <input class="form-control"
+                                   name="row_{{ forloop.counter0 }}_phone"
+                                   value="{{ row.phone }}">
+                        </td>
+
+                        <td>
+                            <input class="form-control"
+                                   name="row_{{ forloop.counter0 }}_qualification"
+                                   value="{{ row.qualification }}">
+                        </td>
+
+                        <td>
+                            <input class="form-control"
+                                   name="row_{{ forloop.counter0 }}_degree"
+                                   value="{{ row.degree }}">
+                        </td>
+
+                        <td>
+                            <input class="form-control"
+                                   name="row_{{ forloop.counter0 }}_student_id"
+                                   value="{{ row.student_id }}">
+                        </td>
+
+                        <td>
+                            <input class="form-control"
+                                   name="row_{{ forloop.counter0 }}_department"
+                                   value="{{ row.department }}">
+                        </td>
+
+                        <td>
+                            <input class="form-control"
+                                   name="row_{{ forloop.counter0 }}_graduation_year"
+                                   value="{{ row.graduation_year|default_if_none:'' }}">
+                        </td>
+
+                        <td>
+                            <input class="form-control"
+                                   name="row_{{ forloop.counter0 }}_cgpa"
+                                   value="{{ row.cgpa }}">
+                        </td>
+
+                        <td>
+                            <input class="form-control"
+                                   name="row_{{ forloop.counter0 }}_backlogs"
+                                   value="{{ row.backlogs|default_if_none:'' }}">
+                        </td>
+
+                        <td>
+                            <input class="form-control"
+                                   name="row_{{ forloop.counter0 }}_skills"
+                                   value="{{ row.skills }}">
+                        </td>
+
+                        <td>
+                            {% if row.errors %}
+                                <span style="color:#dc3545;">
+                                    {{ row.errors|join:", " }}
+                                </span>
+                            {% else %}
+                                <span style="color:green;">
+                                    Valid
+                                </span>
+                            {% endif %}
+                        </td>
+                    </tr>
                     {% endfor %}
                 </tbody>
             </table>

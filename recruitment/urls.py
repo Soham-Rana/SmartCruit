@@ -19,164 +19,50 @@ urlpatterns = [
     path('admin-portal/import/', views.admin_import, name='admin_import'),
     path('admin-portal/schedule/', views.admin_schedule, name='admin_schedule'),
     path('admin-portal/applicants/', views.admin_applicants, name='admin_applicants'),
-
-    path(
-        'admin-portal/applicants/<int:app_id>/decision/',
-        views.admin_update_decision,
-        name='admin_update_decision'
-    ),
-    path(
-        'admin-portal/notifications/<int:notif_id>/retry/',
-        views.admin_retry_email,
-        name='admin_retry_email'
-    ),
-    path(
-        'admin-portal/export/schedule/',
-        views.export_schedule_csv,
-        name='export_schedule_csv'
-    ),
-    path(
-        'admin-portal/export/selected/',
-        views.export_selected_csv,
-        name='export_selected_csv'
-    ),
-    path(
-        'admin-portal/import/confirm/',
-        views.admin_import_confirm,
-        name='admin_import_confirm'
-    ),
-    path(
-        'admin-portal/import/discard/',
-        views.admin_import_discard,
-        name='admin_import_discard'
-    ),
-    path(
-        'admin-portal/import/sample-csv/',
-        views.download_sample_csv,
-        name='download_sample_csv'
-    ),
+    path('admin-portal/jobs/', views.admin_job_list, name='admin_job_list'),
+    path('admin-portal/jobs/create/', views.admin_job_create, name='admin_job_create'),
+    path('admin-portal/jobs/<int:job_id>/edit/', views.admin_job_edit, name='admin_job_edit'),
+    path('admin-portal/jobs/<int:job_id>/status/', views.admin_job_status, name='admin_job_status'),
+    path('admin-portal/jobs/<int:job_id>/delete/', views.admin_job_delete, name='admin_job_delete'),
+    path('admin-portal/applicants/<int:app_id>/decision/',views.admin_update_decision,name='admin_update_decision'),
+    path('admin-portal/notifications/<int:notif_id>/retry/',views.admin_retry_email,name='admin_retry_email'),
+    path('admin-portal/export/schedule/',views.export_schedule_csv,name='export_schedule_csv'),
+    path('admin-portal/export/selected/',views.export_selected_csv,name='export_selected_csv'),
+    path('admin-portal/import/confirm/',views.admin_import_confirm,name='admin_import_confirm'),
+    path('admin-portal/import/discard/',views.admin_import_discard,name='admin_import_discard'),
+    path('admin-portal/import/sample-csv/',views.download_sample_csv,name='download_sample_csv'),
     path('demo-job-board/', views.demo_job_board, name='demo_job_board'),
-    path(
-        'admin-portal/schedule/auto/',
-        views.admin_auto_schedule,
-        name='admin_auto_schedule'
-    ),
-    path(
-        'admin-portal/schedule/delete/<int:slot_id>/',
-        views.admin_delete_slot,
-        name='admin_delete_slot'
-    ),
-    path(
-        'admin-portal/applicants/<int:applicant_id>/resume/',
-        views.admin_download_resume,
-        name='admin_download_resume'
-    ),
+    path('admin-portal/schedule/auto/',views.admin_auto_schedule,name='admin_auto_schedule'),
+    path('admin-portal/schedule/delete/<int:slot_id>/',views.admin_delete_slot,name='admin_delete_slot'),
+    path('admin-portal/applicants/<int:applicant_id>/resume/',views.admin_download_resume,name='admin_download_resume'),
 
     # Admin Consultant Management
-    path(
-        'admin-portal/consultants/',
-        views.admin_consultants,
-        name='admin_consultants'
-    ),
-
+    path('admin-portal/consultants/',views.admin_consultants,name='admin_consultants'),
 
     # Admin Authentication
-    path(
-        'admin/login/',
-        views.admin_login,
-        name='admin_login'
-    ),
-
+    path('admin/login/',views.admin_login,name='admin_login'),
 
     # Consultant Authentication
-    path(
-        'consultant/register/',
-        views.consultant_register,
-        name='consultant_register'
-    ),
-    path(
-        'consultant/login/',
-        views.consultant_login,
-        name='consultant_login'
-    ),
+    path('consultant/register/',views.consultant_register,name='consultant_register'),
+    path('consultant/login/',views.consultant_login,name='consultant_login'),
 
     # Consultant Portal
-    path(
-        'consultant/dashboard/',
-        views.consultant_dashboard,
-        name='consultant_dashboard'
-    ),
+    path('consultant/dashboard/',views.consultant_dashboard,name='consultant_dashboard'),
 
     # Consultant College Management
-    path(
-        'consultant/colleges/',
-        views.consultant_colleges,
-        name='consultant_colleges'
-    ),
-    path(
-        'consultant/colleges/add/',
-        views.consultant_add_college,
-        name='consultant_add_college'
-    ),
+    path('consultant/colleges/',views.consultant_colleges,name='consultant_colleges'),
+    path('consultant/colleges/add/',views.consultant_add_college,name='consultant_add_college'),
 
     # Consultant Student Management
-    path(
-        'consultant/students/',
-        views.consultant_students,
-        name='consultant_students'
-    ),
-    path(
-        'consultant/students/add/',
-        views.consultant_add_student,
-        name='consultant_add_student'
-    ),
-    path(
-        'consultant/students/<int:applicant_id>/',
-        views.consultant_student_detail,
-        name='consultant_student_detail'
-    ),
-    path(
-        'consultant/students/<int:applicant_id>/edit/',
-        views.consultant_edit_student,
-        name='consultant_edit_student'
-    ),
-    path(
-        'consultant/students/<int:applicant_id>/delete/',
-        views.consultant_delete_student,
-        name='consultant_delete_student'
-    ),
-    path(
-    'consultant/students/import/',
-    views.consultant_import_students,
-    name='consultant_import_students'
-    ),
-
-    path(
-    'consultant/students/import/confirm/',
-    views.consultant_import_confirm,
-    name='consultant_import_confirm'
-    ),
-    path(
-    'consultant/bulk-apply/',
-    views.consultant_bulk_apply,
-    name='consultant_bulk_apply'
-    ),
-
-    path(
-    'consultant/bulk-apply/confirm/',
-    views.consultant_bulk_apply_confirm,
-    name='consultant_bulk_apply_confirm'
-    ),
-
-    path(
-    'consultant/cities/search/',
-    views.search_cities,
-    name='search_cities'
-    ),
-
-    path(
-    'consultant/colleges/by-city/<int:city_id>/',
-    views.get_colleges_by_city,
-    name='get_colleges_by_city'
-    ),
+    path('consultant/students/',views.consultant_students,name='consultant_students'),
+    path('consultant/students/add/',views.consultant_add_student,name='consultant_add_student'),
+    path('consultant/students/<int:applicant_id>/',views.consultant_student_detail,name='consultant_student_detail'),
+    path('consultant/students/<int:applicant_id>/edit/',views.consultant_edit_student,name='consultant_edit_student'),
+    path('consultant/students/<int:applicant_id>/delete/',views.consultant_delete_student,name='consultant_delete_student'),
+    path('consultant/students/import/',views.consultant_import_students,name='consultant_import_students'),
+    path('consultant/students/import/confirm/',views.consultant_import_confirm,name='consultant_import_confirm'),
+    path('consultant/bulk-apply/',views.consultant_bulk_apply,name='consultant_bulk_apply'),
+    path('consultant/bulk-apply/confirm/',views.consultant_bulk_apply_confirm,name='consultant_bulk_apply_confirm'),
+    path('consultant/cities/search/',views.search_cities,name='search_cities'),
+    path('consultant/colleges/by-city/<int:city_id>/',views.get_colleges_by_city,name='get_colleges_by_city'),
 ]

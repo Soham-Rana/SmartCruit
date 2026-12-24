@@ -39,6 +39,20 @@ class ImportBatchAdmin(admin.ModelAdmin):
     list_filter = ('file_type', 'import_status')
     search_fields = ('source_name',)
 
+class JobEligibilityCriteriaInline(admin.StackedInline):
+    model = JobEligibilityCriteria
+    extra = 0
+    max_num = 1
+    can_delete = True
+
+    fields = (
+        'minimum_cgpa',
+        'maximum_backlogs',
+        'eligible_departments',
+        'eligible_degrees',
+        'eligible_graduation_years',
+        'required_skills',
+    )
 
 @admin.register(JobPosting)
 class JobPostingAdmin(admin.ModelAdmin):
@@ -53,6 +67,7 @@ class JobPostingAdmin(admin.ModelAdmin):
     )
     list_filter = ('status', 'category')
     search_fields = ('job_title', 'company_name')
+    inlines = [JobEligibilityCriteriaInline]
 
 
 @admin.register(ConsultantProfile)

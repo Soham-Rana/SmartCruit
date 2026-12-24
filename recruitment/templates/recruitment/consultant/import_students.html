@@ -6,9 +6,12 @@
 <div class="container" style="padding:35px 0;">
 
     <div class="card" style="padding:25px;">
-        <h1>Import Students</h1>
+        <h1>Bulk Student Import</h1>
 
-        <p>Upload a CSV or Excel spreadsheet containing student records.</p>
+        <p>
+            Upload a student data sheet or provide a public webpage URL.
+            Review extracted records before adding them.
+        </p>
 
         {% if messages %}
             {% for message in messages %}
@@ -32,7 +35,7 @@
             {% csrf_token %}
 
             <div style="margin-bottom:20px;">
-                <label for="college">Select College</label>
+                <label for="college"><strong>Select College</strong></label>
 
                 <select name="college"
                         id="college"
@@ -51,20 +54,49 @@
             </div>
 
             <div style="margin-bottom:20px;">
-                <label for="student_file">Student File</label>
+                <label for="student_file">
+                    <strong>Upload Student Data Sheet</strong>
+                </label>
 
                 <input
                     type="file"
                     name="student_file"
                     id="student_file"
                     class="form-control"
-                    accept=".csv,.xlsx"
-                    required
+                    accept=".csv,.xlsx,.pdf,.docx"
                 >
+
+                <small>
+                    Supported formats: CSV, XLSX, PDF and DOCX.
+                    Maximum file size: 5 MB.
+                </small>
+            </div>
+
+            <div style="text-align:center; margin:20px 0;">
+                <strong>OR</strong>
+            </div>
+
+            <div style="margin-bottom:20px;">
+                <label for="source_url">
+                    <strong>Public Webpage URL</strong>
+                </label>
+
+                <input
+                    type="url"
+                    name="source_url"
+                    id="source_url"
+                    class="form-control"
+                    placeholder="https://example.com/students"
+                >
+
+                <small>
+                    The webpage must contain a recognizable HTML table
+                    with student records.
+                </small>
             </div>
 
             <button type="submit" class="btn btn-primary">
-                Upload and Preview
+                Extract and Preview Students
             </button>
 
             <a href="{% url 'consultant_students' %}"
@@ -78,9 +110,11 @@
     </div>
 
     <div class="card" style="padding:25px; margin-top:20px;">
-        <h3>Required Spreadsheet Columns</h3>
+        <h3>Supported Student Fields</h3>
 
-        <p>Your first row must contain these column names:</p>
+        <p>
+            Use column headings such as:
+        </p>
 
         <code>
             name, email, phone, qualification, degree, student_id,
@@ -88,11 +122,28 @@
         </code>
 
         <p style="margin-top:15px;">
-            Name, email, phone and qualification are mandatory.
-            Other fields can be left blank.
+            Required fields: name, email, phone and qualification.
+            Other fields may be blank.
+        </p>
+
+        <p>
+            Scanned PDFs require OCR before upload. DOCX files should
+            contain student data in a table.
         </p>
     </div>
 
 </div>
+
+<script>
+document.querySelector('form').addEventListener('submit', function (event) {
+    const file = document.getElementById('student_file').files.length;
+    const url = document.getElementById('source_url').value.trim();
+
+    if ((file && url) || (!file && !url)) {
+        event.preventDefault();
+        alert('Please provide either one file or one webpage URL.');
+    }
+});
+</script>
 
 {% endblock %}

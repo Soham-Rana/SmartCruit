@@ -59,7 +59,10 @@ import json
 from openpyxl import load_workbook
 from django.db import IntegrityError
 
-
+from .services.student_import_extractor import (
+    extract_student_records,
+)
+import re
 
 ALLOWED_RESUME_EXTS = {'.pdf', '.docx'}
 MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
@@ -874,496 +877,6 @@ def admin_consultants(request):
         },
     )
 
-
-# ============================================================
-# CONSULTANT ACCESS CONTROL
-# ============================================================
-
-def consultant_required(view_func):
-    @wraps(view_func)
-    def _wrapped(request, *args, **kwargs):
-        if not request.user.is_authenticated:
-            messages.error(
-                request,
-                "Please log in as a Consultant.",
-            )
-            return redirect('consultant_login')
-
-        if not hasattr(request.user, 'consultant_profile'):
-            messages.error(
-                request,
-                "Consultant account required.",
-            )
-            return redirect('login')
-
-        if request.user.consultant_profile.status != 'APPROVED':
-            logout(request)
-            messages.error(
-                request,
-                "Your Consultant account is not approved.",
-            )
-            return redirect('consultant_login')
-
-        return view_func(request, *args, **kwargs)
-
-    return _wrapped
-
-
-# ============================================================
-# CONSULTANT DASHBOARD
-# ============================================================
-
-@consultant_required
-def consultant_dashboard(request):
-    consultant = request.user.consultant_profile
-
-    colleges = College.objects.filter(
-        consultant=consultant,
-    )
-
-    students_count = Applicant.objects.filter(
-        college__consultant=consultant,
-    ).count()
-
-    applications_count = Application.objects.filter(
-        submitted_by_consultant=consultant,
-    ).count()
-
-    batches_count = BulkApplicationBatch.objects.filter(
-        consultant=consultant,
-    ).count()
-
-    return render(
-        request,
-        'recruitment/consultant/dashboard.html',
-        {
-            'portal': 'consultant',
-            'consultant': consultant,
-            'colleges': colleges,
-            'college_count': colleges.count(),
-            'student_count': students_count,
-            'application_count': applications_count,
-            'batches_count': batches_count,
-        },
-    )
-
-
-# ============================================================
-# CONSULTANT COLLEGE MANAGEMENT
-# ============================================================
-
-@consultant_required
-def consultant_colleges(request):
-    consultant = request.user.consultant_profile
-
-    colleges = (
-        College.objects
-        .filter(consultant=consultant)
-        .order_by('college_name')
-    )
-
-    return render(
-        request,
-        'recruitment/consultant/colleges.html',
-        {
-            'portal': 'consultant',
-            'consultant': consultant,
-            'colleges': colleges,
-        },
-    )
-
-
-@consultant_required
-def consultant_add_college(request):
-    consultant = request.user.consultant_profile
-
-    if request.method == 'POST':
-        city_id = request.POST.get('city')
-        institution_id = request.POST.get('college_name')
-
-        if not city_id or not institution_id:
-            messages.error(
-                request,
-                "Please select both a city and a college."
-            )
-            return redirect('consultant_add_college')
-
-        city = get_object_or_404(City, id=city_id)
-
-        institution = get_object_or_404(
-            InstitutionDirectory,
-            id=institution_id,
-            city=city
-        )
-
-        college_name = institution.college_name
-        location = f"{city.city_name}, {city.state_name}"
-
-        if College.objects.filter(
-            consultant=consultant,
-            college_name__iexact=college_name,
-        ).exists():
-            messages.error(
-                request,
-                "You have already added a college with this name."
-            )
-
-        else:
-            College.objects.create(
-                consultant=consultant,
-                college_name=college_name,
-                location=location,
-                city=city,
-                directory_entry=institution,
-            )
-
-            messages.success(
-                request,
-                f"{college_name} was added successfully."
-            )
-
-            return redirect('consultant_colleges')
-
-    cities = City.objects.all()
-
-    return render(
-        request,
-        'recruitment/consultant/add_college.html',
-        {
-            'portal': 'consultant',
-            'cities': cities,
-        }
-    )
-
-
-@consultant_required
-def get_colleges_by_city(request, city_id):
-    city = get_object_or_404(City, id=city_id)
-
-    institutions = InstitutionDirectory.objects.filter(
-        city=city
-    ).values('id', 'college_name')
-
-    return JsonResponse({
-        'colleges': list(institutions)
-    })
-
-
-# ============================================================
-# CONSULTANT STUDENT MANAGEMENT
-# ============================================================
-
-
-@consultant_required
-def consultant_students(request):
-    consultant = request.user.consultant_profile
-
-    colleges = College.objects.filter(
-        consultant=consultant
-    ).order_by('college_name')
-
-    students = (
-        Applicant.objects
-        .filter(college__consultant=consultant)
-        .select_related('college')
-        .order_by('name')
-    )
-
-    search_query = request.GET.get('q', '').strip()
-    selected_college = request.GET.get('college', '').strip()
-
-    if search_query:
-        students = students.filter(
-            Q(name__icontains=search_query)
-            | Q(email__icontains=search_query)
-            | Q(student_id__icontains=search_query)
-            | Q(department__icontains=search_query)
-        )
-
-    if selected_college:
-        if selected_college.isdigit():
-            students = students.filter(
-                college_id=int(selected_college)
-            )
-        else:
-            students = students.none()
-
-    student_count = students.count()
-
-    return render(
-        request,
-        'recruitment/consultant/students.html',
-        {
-            'portal': 'consultant',
-            'students': students,
-            'colleges': colleges,
-            'student_count': student_count,
-            'search_query': search_query,
-            'selected_college': selected_college,
-        },
-    )
-
-
-@consultant_required
-def consultant_add_student(request):
-    consultant = request.user.consultant_profile
-
-    colleges = College.objects.filter(
-        consultant=consultant,
-    ).order_by('college_name')
-
-    if request.method == 'POST':
-        name = request.POST.get('name', '').strip()
-        email = request.POST.get('email', '').strip().lower()
-        phone = request.POST.get('phone', '').strip()
-        qualification = request.POST.get('qualification', '').strip()
-        degree = request.POST.get('degree', '').strip()
-        student_id = request.POST.get('student_id', '').strip()
-        department = request.POST.get('department', '').strip()
-        skills_raw = request.POST.get('skills', '').strip()
-        college_id = request.POST.get('college', '').strip()
-
-        graduation_year, cgpa, backlogs, academic_error = (
-            parse_student_academic_data(request)
-        )
-
-        college = None
-
-        if college_id:
-            college = get_object_or_404(
-                College,
-                id=college_id,
-                consultant=consultant,
-            )
-
-        if not all([name, email, phone, qualification, college]):
-            messages.error(
-                request,
-                "Name, email, phone, qualification and college are required.",
-            )
-
-        elif Applicant.objects.filter(email__iexact=email).exists():
-            messages.error(
-                request,
-                "A student with this email already exists in the system.",
-            )
-
-        elif academic_error:
-            messages.error(request, academic_error)
-
-        else:
-            skills = [
-                skill.strip()
-                for skill in skills_raw.split(',')
-                if skill.strip()
-            ]
-
-            Applicant.objects.create(
-                user=None,
-                name=name,
-                email=email,
-                phone=phone,
-                role='APPLICANT',
-                qualification=qualification,
-                degree=degree,
-                college=college,
-                student_id=student_id,
-                department=department,
-                graduation_year=graduation_year,
-                cgpa=cgpa,
-                backlogs=backlogs,
-                skills=skills,
-            )
-
-            messages.success(
-                request,
-                f"Student record for {name} was created successfully.",
-            )
-            return redirect('consultant_students')
-
-    return render(
-        request,
-        'recruitment/consultant/add_student.html',
-        {
-            'portal': 'consultant',
-            'colleges': colleges,
-        },
-    )
-
-
-@consultant_required
-def consultant_student_detail(request, applicant_id):
-    consultant = request.user.consultant_profile
-
-    student = get_object_or_404(
-        Applicant.objects.select_related('college'),
-        applicant_id=applicant_id,
-        college__consultant=consultant,
-    )
-
-    applications = (
-        Application.objects
-        .filter(applicant=student)
-        .select_related('job', 'job__category')
-        .order_by('-applied_at')
-    )
-
-    return render(
-        request,
-        'recruitment/consultant/student_detail.html',
-        {
-            'portal': 'consultant',
-            'student': student,
-            'applications': applications,
-        },
-    )
-
-
-@consultant_required
-def consultant_edit_student(request, applicant_id):
-    consultant = request.user.consultant_profile
-
-    student = get_object_or_404(
-        Applicant,
-        applicant_id=applicant_id,
-        college__consultant=consultant,
-    )
-
-    colleges = College.objects.filter(
-        consultant=consultant,
-    ).order_by('college_name')
-
-    if request.method == 'POST':
-        name = request.POST.get('name', '').strip()
-        email = request.POST.get('email', '').strip().lower()
-        phone = request.POST.get('phone', '').strip()
-        qualification = request.POST.get('qualification', '').strip()
-        degree = request.POST.get('degree', '').strip()
-        student_id = request.POST.get('student_id', '').strip()
-        department = request.POST.get('department', '').strip()
-        skills_raw = request.POST.get('skills', '').strip()
-        college_id = request.POST.get('college', '').strip()
-
-        graduation_year, cgpa, backlogs, academic_error = (
-            parse_student_academic_data(request)
-        )
-
-        college = None
-
-        if college_id:
-            college = get_object_or_404(
-                College,
-                id=college_id,
-                consultant=consultant,
-            )
-
-        duplicate_email = Applicant.objects.filter(
-            email__iexact=email,
-        ).exclude(
-            applicant_id=student.applicant_id,
-        ).exists()
-
-        if not all([name, email, phone, qualification, college]):
-            messages.error(
-                request,
-                "Name, email, phone, qualification and college are required.",
-            )
-
-        elif duplicate_email:
-            messages.error(
-                request,
-                "Another student record already uses this email.",
-            )
-
-        elif academic_error:
-            messages.error(request, academic_error)
-
-        else:
-            student.name = name
-            student.email = email
-            student.phone = phone
-            student.qualification = qualification
-            student.degree = degree
-            student.student_id = student_id
-            student.department = department
-            student.college = college
-            student.graduation_year = graduation_year
-            student.cgpa = cgpa
-            student.backlogs = backlogs
-            student.skills = [
-                skill.strip()
-                for skill in skills_raw.split(',')
-                if skill.strip()
-            ]
-
-            try:
-                student.full_clean()
-                student.save()
-
-                messages.success(
-                    request,
-                    f"{student.name}'s record was updated successfully.",
-                )
-                return redirect(
-                    'consultant_student_detail',
-                    applicant_id=student.applicant_id,
-                )
-
-            except ValidationError as exc:
-                for field_errors in exc.message_dict.values():
-                    for error in field_errors:
-                        messages.error(request, error)
-
-    return render(
-        request,
-        'recruitment/consultant/edit_student.html',
-        {
-            'portal': 'consultant',
-            'student': student,
-            'colleges': colleges,
-        },
-    )
-
-
-@consultant_required
-def consultant_delete_student(request, applicant_id):
-    consultant = request.user.consultant_profile
-
-    student = get_object_or_404(
-        Applicant,
-        applicant_id=applicant_id,
-        college__consultant=consultant,
-    )
-
-    if request.method != 'POST':
-        return redirect(
-            'consultant_student_detail',
-            applicant_id=student.applicant_id,
-        )
-
-    # Preserve application history. Deleting an applicant with applications
-    # could destroy recruitment records through cascading deletion.
-    if Application.objects.filter(applicant=student).exists():
-        messages.error(
-            request,
-            "This student has application history and cannot be deleted. "
-            "Keep the record to preserve recruitment history.",
-        )
-        return redirect(
-            'consultant_student_detail',
-            applicant_id=student.applicant_id,
-        )
-
-    student_name = student.name
-    student.delete()
-
-    messages.success(
-        request,
-        f"Student record for {student_name} was deleted.",
-    )
-    return redirect('consultant_students')
-
-
 # ============================================================
 # ADMIN DASHBOARD
 # ============================================================
@@ -1837,6 +1350,442 @@ def admin_import_discard(request):
     return redirect('admin_import')
 
 
+def _job_management_context(job=None):
+    criteria = None
+
+    if job:
+        criteria = JobEligibilityCriteria.objects.filter(
+            job=job
+        ).first()
+
+    return {
+        'job': job,
+        'categories': JobCategory.objects.order_by('category_name'),
+        'criteria': criteria,
+        'criteria_values': _job_criteria_form_values(criteria),
+    }
+
+
+def _parse_job_list(value):
+    """
+    Accept comma-separated or newline-separated values.
+    Store them as a clean list in the JSONField.
+    """
+    if not value:
+        return []
+
+    return [
+        item.strip()
+        for item in value.replace(',', '\n').splitlines()
+        if item.strip()
+    ]
+
+
+def _job_criteria_form_values(criteria):
+    if not criteria:
+        return {
+            'minimum_cgpa': '',
+            'maximum_backlogs': '',
+            'eligible_departments': '',
+            'eligible_degrees': '',
+            'eligible_graduation_years': '',
+            'required_skills': '',
+        }
+
+    return {
+        'minimum_cgpa': (
+            criteria.minimum_cgpa
+            if criteria.minimum_cgpa is not None
+            else ''
+        ),
+        'maximum_backlogs': (
+            criteria.maximum_backlogs
+            if criteria.maximum_backlogs is not None
+            else ''
+        ),
+        'eligible_departments': '\n'.join(
+            criteria.eligible_departments or []
+        ),
+        'eligible_degrees': '\n'.join(
+            criteria.eligible_degrees or []
+        ),
+        'eligible_graduation_years': '\n'.join(
+            str(year)
+            for year in (criteria.eligible_graduation_years or [])
+        ),
+        'required_skills': '\n'.join(
+            criteria.required_skills or []
+        ),
+    }
+
+
+@admin_required
+def admin_job_list(request):
+    jobs = JobPosting.objects.select_related(
+        'category',
+        'batch',
+    ).order_by('-created_at')
+
+    search = request.GET.get('search', '').strip()
+    status_filter = request.GET.get('status', '').strip()
+    category_filter = request.GET.get('category', '').strip()
+    source_filter = request.GET.get('source', '').strip()
+
+    if search:
+        jobs = jobs.filter(
+            Q(job_title__icontains=search)
+            | Q(company_name__icontains=search)
+            | Q(description__icontains=search)
+        )
+
+    if status_filter in dict(JobPosting.STATUS_CHOICES):
+        jobs = jobs.filter(status=status_filter)
+
+    if category_filter.isdigit():
+        jobs = jobs.filter(category_id=int(category_filter))
+
+    if source_filter == 'MANUAL':
+        jobs = jobs.filter(batch__isnull=True)
+    elif source_filter == 'IMPORTED':
+        jobs = jobs.filter(batch__isnull=False)
+
+    return render(
+        request,
+        'recruitment/admin_portal/job_list.html',
+        {
+            'jobs': jobs,
+            'categories': JobCategory.objects.order_by('category_name'),
+            'search': search,
+            'status_filter': status_filter,
+            'category_filter': category_filter,
+            'source_filter': source_filter,
+        },
+    )
+
+
+@admin_required
+def admin_job_create(request):
+    if request.method == 'POST':
+        title = request.POST.get('job_title', '').strip()
+        company = request.POST.get('company_name', '').strip()
+        category_id = request.POST.get('category', '').strip()
+        description = request.POST.get('description', '').strip()
+        qualifications = request.POST.get('qualifications', '').strip()
+        deadline_raw = request.POST.get('application_deadline', '').strip()
+        status = request.POST.get('status', 'DRAFT_PREVIEW').strip()
+
+        errors = []
+
+        if not title:
+            errors.append('Job title is required.')
+
+        if not company:
+            errors.append('Company name is required.')
+
+        category = JobCategory.objects.filter(
+            pk=category_id
+        ).first()
+
+        if not category:
+            errors.append('Select a valid job category.')
+
+        try:
+            deadline = date.fromisoformat(deadline_raw)
+        except (ValueError, TypeError):
+            deadline = None
+            errors.append('Enter a valid application deadline.')
+
+        if status not in dict(JobPosting.STATUS_CHOICES):
+            errors.append('Select a valid job status.')
+
+        minimum_cgpa_raw = request.POST.get('minimum_cgpa', '').strip()
+        maximum_backlogs_raw = request.POST.get('maximum_backlogs', '').strip()
+
+        try:
+            minimum_cgpa = (
+                Decimal(minimum_cgpa_raw)
+                if minimum_cgpa_raw
+                else None
+            )
+            if minimum_cgpa is not None and not (
+                Decimal('0') <= minimum_cgpa <= Decimal('10')
+            ):
+                errors.append('Minimum CGPA must be between 0 and 10.')
+        except (InvalidOperation, ValueError):
+            minimum_cgpa = None
+            errors.append('Enter a valid minimum CGPA.')
+
+        try:
+            maximum_backlogs = (
+                int(maximum_backlogs_raw)
+                if maximum_backlogs_raw
+                else None
+            )
+            if maximum_backlogs is not None and maximum_backlogs < 0:
+                errors.append('Maximum backlogs cannot be negative.')
+        except ValueError:
+            maximum_backlogs = None
+            errors.append('Maximum backlogs must be a whole number.')
+
+        graduation_years = _parse_job_list(
+            request.POST.get('eligible_graduation_years', '')
+        )
+
+        try:
+            graduation_years = [int(year) for year in graduation_years]
+            if any(year < 1900 or year > 2200 for year in graduation_years):
+                errors.append('Enter valid graduation years.')
+        except ValueError:
+            graduation_years = []
+            errors.append('Graduation years must contain numbers only.')
+
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+
+            return render(
+                request,
+                'recruitment/admin_portal/job_form.html',
+                {
+                    **_job_management_context(),
+                    'form_data': request.POST,
+                    'page_title': 'Create Job Advertisement',
+                    'is_edit': False,
+                },
+            )
+
+        with transaction.atomic():
+            job = JobPosting.objects.create(
+                category=category,
+                batch=None,
+                company_name=company,
+                job_title=title,
+                description=description,
+                qualifications=qualifications,
+                application_deadline=deadline,
+                status=status,
+            )
+
+            JobEligibilityCriteria.objects.create(
+                job=job,
+                minimum_cgpa=minimum_cgpa,
+                maximum_backlogs=maximum_backlogs,
+                eligible_departments=_parse_job_list(
+                    request.POST.get('eligible_departments', '')
+                ),
+                eligible_degrees=_parse_job_list(
+                    request.POST.get('eligible_degrees', '')
+                ),
+                eligible_graduation_years=graduation_years,
+                required_skills=_parse_job_list(
+                    request.POST.get('required_skills', '')
+                ),
+            )
+
+        messages.success(
+            request,
+            f'"{job.job_title}" at {job.company_name} was created successfully.'
+        )
+        return redirect('admin_job_list')
+
+    return render(
+        request,
+        'recruitment/admin_portal/job_form.html',
+        {
+            **_job_management_context(),
+            'page_title': 'Create Job Advertisement',
+            'is_edit': False,
+        },
+    )
+
+
+@admin_required
+def admin_job_edit(request, job_id):
+    job = get_object_or_404(
+        JobPosting.objects.select_related('category'),
+        job_id=job_id,
+    )
+
+    criteria = JobEligibilityCriteria.objects.filter(job=job).first()
+
+    if request.method == 'POST':
+        title = request.POST.get('job_title', '').strip()
+        company = request.POST.get('company_name', '').strip()
+        category_id = request.POST.get('category', '').strip()
+        description = request.POST.get('description', '').strip()
+        qualifications = request.POST.get('qualifications', '').strip()
+        deadline_raw = request.POST.get('application_deadline', '').strip()
+        status = request.POST.get('status', '').strip()
+
+        errors = []
+
+        if not title:
+            errors.append('Job title is required.')
+
+        if not company:
+            errors.append('Company name is required.')
+
+        category = JobCategory.objects.filter(pk=category_id).first()
+
+        if not category:
+            errors.append('Select a valid job category.')
+
+        try:
+            deadline = date.fromisoformat(deadline_raw)
+        except (ValueError, TypeError):
+            deadline = None
+            errors.append('Enter a valid application deadline.')
+
+        if status not in dict(JobPosting.STATUS_CHOICES):
+            errors.append('Select a valid job status.')
+
+        minimum_cgpa_raw = request.POST.get('minimum_cgpa', '').strip()
+        maximum_backlogs_raw = request.POST.get('maximum_backlogs', '').strip()
+
+        try:
+            minimum_cgpa = (
+                Decimal(minimum_cgpa_raw)
+                if minimum_cgpa_raw
+                else None
+            )
+            if minimum_cgpa is not None and not (
+                Decimal('0') <= minimum_cgpa <= Decimal('10')
+            ):
+                errors.append('Minimum CGPA must be between 0 and 10.')
+        except (InvalidOperation, ValueError):
+            minimum_cgpa = None
+            errors.append('Enter a valid minimum CGPA.')
+
+        try:
+            maximum_backlogs = (
+                int(maximum_backlogs_raw)
+                if maximum_backlogs_raw
+                else None
+            )
+            if maximum_backlogs is not None and maximum_backlogs < 0:
+                errors.append('Maximum backlogs cannot be negative.')
+        except ValueError:
+            maximum_backlogs = None
+            errors.append('Maximum backlogs must be a whole number.')
+
+        graduation_years = _parse_job_list(
+            request.POST.get('eligible_graduation_years', '')
+        )
+
+        try:
+            graduation_years = [int(year) for year in graduation_years]
+            if any(year < 1900 or year > 2200 for year in graduation_years):
+                errors.append('Enter valid graduation years.')
+        except ValueError:
+            graduation_years = []
+            errors.append('Graduation years must contain numbers only.')
+
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+
+            return render(
+                request,
+                'recruitment/admin_portal/job_form.html',
+                {
+                    **_job_management_context(job),
+                    'form_data': request.POST,
+                    'page_title': 'Edit Job Advertisement',
+                    'is_edit': True,
+                },
+            )
+
+        with transaction.atomic():
+            job.category = category
+            job.company_name = company
+            job.job_title = title
+            job.description = description
+            job.qualifications = qualifications
+            job.application_deadline = deadline
+            job.status = status
+            job.save()
+
+            criteria, _ = JobEligibilityCriteria.objects.get_or_create(
+                job=job
+            )
+
+            criteria.minimum_cgpa = minimum_cgpa
+            criteria.maximum_backlogs = maximum_backlogs
+            criteria.eligible_departments = _parse_job_list(
+                request.POST.get('eligible_departments', '')
+            )
+            criteria.eligible_degrees = _parse_job_list(
+                request.POST.get('eligible_degrees', '')
+            )
+            criteria.eligible_graduation_years = graduation_years
+            criteria.required_skills = _parse_job_list(
+                request.POST.get('required_skills', '')
+            )
+            criteria.save()
+
+        messages.success(request, 'Job advertisement updated successfully.')
+        return redirect('admin_job_list')
+
+    return render(
+        request,
+        'recruitment/admin_portal/job_form.html',
+        {
+            **_job_management_context(job),
+            'page_title': 'Edit Job Advertisement',
+            'is_edit': True,
+        },
+    )
+
+
+@admin_required
+def admin_job_status(request, job_id):
+    if request.method != 'POST':
+        return redirect('admin_job_list')
+
+    job = get_object_or_404(JobPosting, job_id=job_id)
+    new_status = request.POST.get('status', '').strip()
+
+    if new_status not in dict(JobPosting.STATUS_CHOICES):
+        messages.error(request, 'Invalid job status.')
+    else:
+        job.status = new_status
+        job.save(update_fields=['status'])
+
+        messages.success(
+            request,
+            f'"{job.job_title}" status changed to {job.get_status_display()}.'
+        )
+
+    return redirect('admin_job_list')
+
+
+@admin_required
+def admin_job_delete(request, job_id):
+    job = get_object_or_404(JobPosting, job_id=job_id)
+
+    if request.method != 'POST':
+        return redirect('admin_job_list')
+
+    application_count = job.applications.count()
+
+    if application_count:
+        messages.error(
+            request,
+            f'This job has {application_count} application(s). '
+            'It cannot be deleted. Close the job instead.'
+        )
+        return redirect('admin_job_list')
+
+    job_title = job.job_title
+    job.delete()
+
+    messages.success(
+        request,
+        f'"{job_title}" was deleted successfully.'
+    )
+    return redirect('admin_job_list')
+
+
 @admin_required
 def download_sample_csv(request):
     response = HttpResponse(content_type='text/csv')
@@ -1892,6 +1841,520 @@ def download_sample_csv(request):
     ])
 
     return response
+
+
+# ============================================================
+# CONSULTANT ACCESS CONTROL
+# ============================================================
+
+def consultant_required(view_func):
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            messages.error(
+                request,
+                "Please log in as a Consultant.",
+            )
+            return redirect('consultant_login')
+
+        if not hasattr(request.user, 'consultant_profile'):
+            messages.error(
+                request,
+                "Consultant account required.",
+            )
+            return redirect('login')
+
+        if request.user.consultant_profile.status != 'APPROVED':
+            logout(request)
+            messages.error(
+                request,
+                "Your Consultant account is not approved.",
+            )
+            return redirect('consultant_login')
+
+        return view_func(request, *args, **kwargs)
+
+    return _wrapped
+
+
+# ============================================================
+# CONSULTANT DASHBOARD
+# ============================================================
+
+@consultant_required
+def consultant_dashboard(request):
+    consultant = request.user.consultant_profile
+
+    colleges = College.objects.filter(
+        consultant=consultant,
+    )
+
+    students_count = Applicant.objects.filter(
+        college__consultant=consultant,
+    ).count()
+
+    applications_count = Application.objects.filter(
+        submitted_by_consultant=consultant,
+    ).count()
+
+    batches_count = BulkApplicationBatch.objects.filter(
+        consultant=consultant,
+    ).count()
+
+    return render(
+        request,
+        'recruitment/consultant/dashboard.html',
+        {
+            'portal': 'consultant',
+            'consultant': consultant,
+            'colleges': colleges,
+            'college_count': colleges.count(),
+            'student_count': students_count,
+            'application_count': applications_count,
+            'batches_count': batches_count,
+        },
+    )
+
+
+# ============================================================
+# CONSULTANT COLLEGE MANAGEMENT
+# ============================================================
+
+@consultant_required
+def consultant_colleges(request):
+    consultant = request.user.consultant_profile
+
+    colleges = (
+        College.objects
+        .filter(consultant=consultant)
+        .order_by('college_name')
+    )
+
+    return render(
+        request,
+        'recruitment/consultant/colleges.html',
+        {
+            'portal': 'consultant',
+            'consultant': consultant,
+            'colleges': colleges,
+        },
+    )
+
+
+@consultant_required
+def consultant_add_college(request):
+    consultant = request.user.consultant_profile
+
+    if request.method == 'POST':
+        city_id = request.POST.get('city')
+        institution_id = request.POST.get('college_name')
+
+        if not city_id or not institution_id:
+            messages.error(
+                request,
+                "Please select both a city and a college."
+            )
+            return redirect('consultant_add_college')
+
+        city = get_object_or_404(City, id=city_id)
+
+        institution = get_object_or_404(
+            InstitutionDirectory,
+            id=institution_id,
+            city=city
+        )
+
+        college_name = institution.college_name
+        location = f"{city.city_name}, {city.state_name}"
+
+        if College.objects.filter(
+            consultant=consultant,
+            college_name__iexact=college_name,
+        ).exists():
+            messages.error(
+                request,
+                "You have already added a college with this name."
+            )
+
+        else:
+            College.objects.create(
+                consultant=consultant,
+                college_name=college_name,
+                location=location,
+                city=city,
+                directory_entry=institution,
+            )
+
+            messages.success(
+                request,
+                f"{college_name} was added successfully."
+            )
+
+            return redirect('consultant_colleges')
+
+    cities = City.objects.all()
+
+    return render(
+        request,
+        'recruitment/consultant/add_college.html',
+        {
+            'portal': 'consultant',
+            'cities': cities,
+        }
+    )
+
+
+@consultant_required
+def get_colleges_by_city(request, city_id):
+    city = get_object_or_404(City, id=city_id)
+
+    institutions = InstitutionDirectory.objects.filter(
+        city=city
+    ).values('id', 'college_name')
+
+    return JsonResponse({
+        'colleges': list(institutions)
+    })
+
+
+# ============================================================
+# CONSULTANT STUDENT MANAGEMENT
+# ============================================================
+
+
+@consultant_required
+def consultant_students(request):
+    consultant = request.user.consultant_profile
+
+    colleges = College.objects.filter(
+        consultant=consultant
+    ).order_by('college_name')
+
+    students = (
+        Applicant.objects
+        .filter(college__consultant=consultant)
+        .select_related('college')
+        .order_by('name')
+    )
+
+    search_query = request.GET.get('q', '').strip()
+    selected_college = request.GET.get('college', '').strip()
+
+    if search_query:
+        students = students.filter(
+            Q(name__icontains=search_query)
+            | Q(email__icontains=search_query)
+            | Q(student_id__icontains=search_query)
+            | Q(department__icontains=search_query)
+        )
+
+    if selected_college:
+        if selected_college.isdigit():
+            students = students.filter(
+                college_id=int(selected_college)
+            )
+        else:
+            students = students.none()
+
+    student_count = students.count()
+
+    return render(
+        request,
+        'recruitment/consultant/students.html',
+        {
+            'portal': 'consultant',
+            'students': students,
+            'colleges': colleges,
+            'student_count': student_count,
+            'search_query': search_query,
+            'selected_college': selected_college,
+        },
+    )
+
+
+@consultant_required
+def consultant_add_student(request):
+    consultant = request.user.consultant_profile
+
+    colleges = College.objects.filter(
+        consultant=consultant,
+    ).order_by('college_name')
+
+    form_data = {}
+
+    if request.method == 'POST':
+        form_data = request.POST.dict()
+
+        name = request.POST.get('name', '').strip()
+        email = request.POST.get('email', '').strip().lower()
+        phone = request.POST.get('phone', '').strip()
+        qualification = request.POST.get('qualification', '').strip()
+        degree = request.POST.get('degree', '').strip()
+        student_id = request.POST.get('student_id', '').strip()
+        department = request.POST.get('department', '').strip()
+        skills_raw = request.POST.get('skills', '').strip()
+        college_id = request.POST.get('college', '').strip()
+
+        graduation_year, cgpa, backlogs, academic_error = (
+            parse_student_academic_data(request)
+        )
+
+        college = None
+
+        if college_id:
+            if college_id.isdigit():
+                college = College.objects.filter(
+                    id=int(college_id),
+                    consultant=consultant,
+                ).first()
+
+            if not college:
+                messages.error(request, "Please select a valid college.")
+
+        if not all([name, email, phone, qualification, college]):
+            messages.error(
+                request,
+                "Name, email, phone, qualification and college are required.",
+            )
+
+        elif Applicant.objects.filter(email__iexact=email).exists():
+            messages.error(
+                request,
+                "A student with this email already exists in the system.",
+            )
+
+        elif academic_error:
+            messages.error(request, academic_error)
+
+        else:
+            skills = [
+                skill.strip()
+                for skill in skills_raw.split(',')
+                if skill.strip()
+            ]
+
+            try:
+                student = Applicant(
+                    user=None,
+                    name=name,
+                    email=email,
+                    phone=phone,
+                    role='APPLICANT',
+                    qualification=qualification,
+                    degree=degree,
+                    college=college,
+                    student_id=student_id,
+                    department=department,
+                    graduation_year=graduation_year,
+                    cgpa=cgpa,
+                    backlogs=backlogs,
+                    skills=skills,
+                )
+
+                student.full_clean()
+                student.save()
+
+                messages.success(
+                    request,
+                    f"Student record for {name} was created successfully.",
+                )
+
+                return redirect('consultant_students')
+
+            except ValidationError as exc:
+                for field_errors in exc.message_dict.values():
+                    for error in field_errors:
+                        messages.error(request, error)
+
+            except Exception as exc:
+                messages.error(
+                    request,
+                    f"Unable to save student: {exc}"
+                )
+
+    return render(
+        request,
+        'recruitment/consultant/add_student.html',
+        {
+            'portal': 'consultant',
+            'colleges': colleges,
+            'form_data': form_data,
+        },
+    )
+
+
+@consultant_required
+def consultant_student_detail(request, applicant_id):
+    consultant = request.user.consultant_profile
+
+    student = get_object_or_404(
+        Applicant.objects.select_related('college'),
+        applicant_id=applicant_id,
+        college__consultant=consultant,
+    )
+
+    applications = (
+        Application.objects
+        .filter(applicant=student)
+        .select_related('job', 'job__category')
+        .order_by('-applied_at')
+    )
+
+    return render(
+        request,
+        'recruitment/consultant/student_detail.html',
+        {
+            'portal': 'consultant',
+            'student': student,
+            'applications': applications,
+        },
+    )
+
+
+@consultant_required
+def consultant_edit_student(request, applicant_id):
+    consultant = request.user.consultant_profile
+
+    student = get_object_or_404(
+        Applicant,
+        applicant_id=applicant_id,
+        college__consultant=consultant,
+    )
+
+    colleges = College.objects.filter(
+        consultant=consultant,
+    ).order_by('college_name')
+
+    if request.method == 'POST':
+        name = request.POST.get('name', '').strip()
+        email = request.POST.get('email', '').strip().lower()
+        phone = request.POST.get('phone', '').strip()
+        qualification = request.POST.get('qualification', '').strip()
+        degree = request.POST.get('degree', '').strip()
+        student_id = request.POST.get('student_id', '').strip()
+        department = request.POST.get('department', '').strip()
+        skills_raw = request.POST.get('skills', '').strip()
+        college_id = request.POST.get('college', '').strip()
+
+        graduation_year, cgpa, backlogs, academic_error = (
+            parse_student_academic_data(request)
+        )
+
+        college = None
+
+        if college_id:
+            college = get_object_or_404(
+                College,
+                id=college_id,
+                consultant=consultant,
+            )
+
+        duplicate_email = Applicant.objects.filter(
+            email__iexact=email,
+        ).exclude(
+            applicant_id=student.applicant_id,
+        ).exists()
+
+        if not all([name, email, phone, qualification, college]):
+            messages.error(
+                request,
+                "Name, email, phone, qualification and college are required.",
+            )
+
+        elif duplicate_email:
+            messages.error(
+                request,
+                "Another student record already uses this email.",
+            )
+
+        elif academic_error:
+            messages.error(request, academic_error)
+
+        else:
+            student.name = name
+            student.email = email
+            student.phone = phone
+            student.qualification = qualification
+            student.degree = degree
+            student.student_id = student_id
+            student.department = department
+            student.college = college
+            student.graduation_year = graduation_year
+            student.cgpa = cgpa
+            student.backlogs = backlogs
+            student.skills = [
+                skill.strip()
+                for skill in skills_raw.split(',')
+                if skill.strip()
+            ]
+
+            try:
+                student.full_clean()
+                student.save()
+
+                messages.success(
+                    request,
+                    f"{student.name}'s record was updated successfully.",
+                )
+                return redirect(
+                    'consultant_student_detail',
+                    applicant_id=student.applicant_id,
+                )
+
+            except ValidationError as exc:
+                for field_errors in exc.message_dict.values():
+                    for error in field_errors:
+                        messages.error(request, error)
+
+    return render(
+        request,
+        'recruitment/consultant/edit_student.html',
+        {
+            'portal': 'consultant',
+            'student': student,
+            'colleges': colleges,
+        },
+    )
+
+
+@consultant_required
+def consultant_delete_student(request, applicant_id):
+    consultant = request.user.consultant_profile
+
+    student = get_object_or_404(
+        Applicant,
+        applicant_id=applicant_id,
+        college__consultant=consultant,
+    )
+
+    if request.method != 'POST':
+        return redirect(
+            'consultant_student_detail',
+            applicant_id=student.applicant_id,
+        )
+
+    # Preserve application history. Deleting an applicant with applications
+    # could destroy recruitment records through cascading deletion.
+    if Application.objects.filter(applicant=student).exists():
+        messages.error(
+            request,
+            "This student has application history and cannot be deleted. "
+            "Keep the record to preserve recruitment history.",
+        )
+        return redirect(
+            'consultant_student_detail',
+            applicant_id=student.applicant_id,
+        )
+
+    student_name = student.name
+    student.delete()
+
+    messages.success(
+        request,
+        f"Student record for {student_name} was deleted.",
+    )
+    return redirect('consultant_students')
+
 
 
 # ============================================================
@@ -2309,12 +2772,10 @@ def consultant_import_students(request):
     if request.method == 'POST':
         college_id = request.POST.get('college', '').strip()
         uploaded_file = request.FILES.get('student_file')
+        source_url = request.POST.get('source_url', '').strip()
 
-        if not college_id or not uploaded_file:
-            messages.error(
-                request,
-                'Please select a college and upload a file.'
-            )
+        if not college_id:
+            messages.error(request, 'Please select a college.')
             return redirect('consultant_import_students')
 
         college = get_object_or_404(
@@ -2323,61 +2784,73 @@ def consultant_import_students(request):
             consultant=consultant
         )
 
-        extension = uploaded_file.name.lower().rsplit('.', 1)[-1]
-
-        if extension not in ['csv', 'xlsx']:
+        if bool(uploaded_file) == bool(source_url):
             messages.error(
                 request,
-                'Only CSV and XLSX files are supported.'
+                'Upload one file or provide one webpage URL, not both.'
             )
             return redirect('consultant_import_students')
 
-        if uploaded_file.size > 5 * 1024 * 1024:
-            messages.error(
-                request,
-                'File size must not exceed 5 MB.'
-            )
-            return redirect('consultant_import_students')
+        if uploaded_file:
+            extension = uploaded_file.name.lower().rsplit(
+                '.', 1
+            )[-1]
 
-        try:
-            if extension == 'csv':
-                decoded = uploaded_file.read().decode('utf-8-sig')
-                reader = csv.DictReader(io.StringIO(decoded))
-                raw_rows = list(reader)
+            file_type_map = {
+                'csv': 'CSV',
+                'xlsx': 'EXCEL',
+                'pdf': 'PDF',
+                'docx': 'DOCX',
+            }
 
-            else:
-                workbook = load_workbook(
-                    uploaded_file,
-                    read_only=True,
-                    data_only=True
+            file_type = file_type_map.get(extension)
+
+            if not file_type:
+                messages.error(
+                    request,
+                    'Supported formats: CSV, XLSX, PDF and DOCX.'
                 )
+                return redirect('consultant_import_students')
 
-                sheet = workbook.active
-                rows = sheet.iter_rows(values_only=True)
+            if uploaded_file.size > 5 * 1024 * 1024:
+                messages.error(
+                    request,
+                    'File size must not exceed 5 MB.'
+                )
+                return redirect('consultant_import_students')
 
-                headers = next(rows, None)
+            source_name = uploaded_file.name
 
-                if not headers:
-                    raise ValueError('The Excel file is empty.')
+            try:
+                raw_rows = extract_student_records(
+                    file_type,
+                    file_obj=uploaded_file
+                )
+            except Exception as exc:
+                messages.error(
+                    request,
+                    f'Could not extract student records: {exc}'
+                )
+                return redirect('consultant_import_students')
 
-                headers = [
-                    str(value).strip().lower() if value else ''
-                    for value in headers
-                ]
+        else:
+            file_type = 'URL'
+            source_name = source_url
 
-                raw_rows = [
-                    dict(zip(headers, row))
-                    for row in rows
-                    if any(value is not None for value in row)
-                ]
+            try:
+                raw_rows = extract_student_records(
+                    'URL',
+                    url=source_url
+                )
+            except Exception as exc:
+                messages.error(
+                    request,
+                    f'Could not extract webpage records: {exc}'
+                )
+                return redirect('consultant_import_students')
 
-                workbook.close()
-
-        except Exception as exc:
-            messages.error(
-                request,
-                f'Could not read the uploaded file: {exc}'
-            )
+        if not raw_rows:
+            messages.error(request, 'No student records found.')
             return redirect('consultant_import_students')
 
         if len(raw_rows) > 500:
@@ -2387,16 +2860,13 @@ def consultant_import_students(request):
             )
             return redirect('consultant_import_students')
 
-        if not raw_rows:
-            messages.error(request, 'No student records found.')
-            return redirect('consultant_import_students')
-
         normalized_rows = []
 
         for row_number, raw in enumerate(raw_rows, start=2):
             row = {
                 str(key).strip().lower(): (
-                    str(value).strip() if value is not None else ''
+                    str(value).strip()
+                    if value is not None else ''
                 )
                 for key, value in raw.items()
                 if key is not None
@@ -2416,7 +2886,10 @@ def consultant_import_students(request):
             if not name:
                 errors.append('Name is required.')
 
-            if not email or '@' not in email:
+            if not email or not re.fullmatch(
+                r'[^@\s]+@[^@\s]+\.[^@\s]+',
+                email
+            ):
                 errors.append('Valid email is required.')
 
             if not phone:
@@ -2427,7 +2900,7 @@ def consultant_import_students(request):
 
             graduation_year = None
             cgpa = None
-            backlogs = 0
+            backlogs = None
 
             try:
                 value = row.get('graduation_year', '')
@@ -2454,12 +2927,16 @@ def consultant_import_students(request):
                     if backlogs < 0:
                         raise ValueError
             except (ValueError, TypeError):
-                errors.append('Backlogs must be a non-negative integer.')
+                errors.append(
+                    'Backlogs must be a non-negative integer.'
+                )
 
             if email and Applicant.objects.filter(
                 email__iexact=email
             ).exists():
-                errors.append('Email already exists in the system.')
+                errors.append(
+                    'Email already exists in the system.'
+                )
 
             normalized_rows.append({
                 'row_number': row_number,
@@ -2477,13 +2954,13 @@ def consultant_import_students(request):
                 'errors': errors,
             })
 
-        # Detect duplicate emails within the uploaded file.
+        # Detect duplicate email addresses inside this upload.
         seen_emails = set()
 
         for row in normalized_rows:
             email = row['email']
 
-            if email in seen_emails and email:
+            if email and email in seen_emails:
                 row['errors'].append(
                     'Duplicate email within uploaded file.'
                 )
@@ -2494,9 +2971,10 @@ def consultant_import_students(request):
         batch = StudentImportBatch.objects.create(
             consultant=consultant,
             college=college,
-            source_name=uploaded_file.name,
-            source_file=uploaded_file,
-            file_type=extension.upper(),
+            source_name=source_name,
+            source_file=uploaded_file if uploaded_file else None,
+            source_url=source_url if not uploaded_file else None,
+            file_type=file_type,
             records_imported=0,
             duplicates_skipped=0,
             failed_records=0,
@@ -2523,7 +3001,6 @@ def consultant_import_students(request):
         },
     )
 
-
 @consultant_required
 def consultant_import_confirm(request):
     consultant = request.user.consultant_profile
@@ -2534,7 +3011,7 @@ def consultant_import_confirm(request):
         messages.error(request, 'No pending import preview found.')
         return redirect('consultant_import_students')
 
-    if preview['consultant_id'] != consultant.id:
+    if preview.get('consultant_id') != consultant.id:
         messages.error(request, 'Invalid import session.')
         return redirect('consultant_import_students')
 
@@ -2557,66 +3034,127 @@ def consultant_import_confirm(request):
         skipped = 0
         failed = 0
 
-        with transaction.atomic():
-            for index, row in enumerate(rows):
-                if str(index) not in selected_rows:
-                    skipped += 1
-                    continue
+        for index, row in enumerate(rows):
+            if str(index) not in selected_rows:
+                skipped += 1
+                continue
 
-                if row['errors']:
-                    failed += 1
-                    continue
+            # Read edited values from the preview form.
+            for field in [
+                'name', 'email', 'phone', 'qualification',
+                'degree', 'student_id', 'department',
+                'graduation_year', 'cgpa', 'backlogs', 'skills'
+            ]:
+                value = request.POST.get(
+                    f'row_{index}_{field}', ''
+                ).strip()
 
-                if Applicant.objects.filter(
-                    email__iexact=row['email']
-                ).exists():
-                    skipped += 1
-                    continue
+                row[field] = value
 
-                try:
-                    cgpa = (
-                        Decimal(row['cgpa'])
-                        if row['cgpa'] else None
+            row['email'] = row['email'].lower()
+
+            errors = []
+
+            if not row['name']:
+                errors.append('Name is required.')
+
+            if not re.fullmatch(
+                r'[^@\s]+@[^@\s]+\.[^@\s]+',
+                row['email']
+            ):
+                errors.append('Valid email is required.')
+
+            if not row['phone']:
+                errors.append('Phone is required.')
+
+            if not row['qualification']:
+                errors.append('Qualification is required.')
+
+            graduation_year = None
+            cgpa = None
+            backlogs = 0
+
+            try:
+                if row['graduation_year']:
+                    graduation_year = int(
+                        float(row['graduation_year'])
                     )
 
-                    skills = [
-                        item.strip()
-                        for item in row['skills'].split(',')
-                        if item.strip()
-                    ]
+                    if not 1900 <= graduation_year <= 2100:
+                        raise ValueError
+            except (ValueError, TypeError):
+                errors.append('Invalid graduation year.')
 
-                    Applicant.objects.create(
-                        user=None,
-                        name=row['name'],
-                        email=row['email'],
-                        phone=row['phone'],
-                        role='APPLICANT',
-                        qualification=row['qualification'],
-                        degree=row['degree'],
-                        college=batch.college,
-                        student_id=row['student_id'],
-                        department=row['department'],
-                        graduation_year=row['graduation_year'],
-                        cgpa=cgpa,
-                        backlogs=row['backlogs'],
-                        skills=skills,
-                    )
+            try:
+                if row['cgpa']:
+                    cgpa = Decimal(row['cgpa'])
 
-                    successful += 1
+                    if not Decimal('0') <= cgpa <= Decimal('10'):
+                        raise ValueError
+            except (InvalidOperation, ValueError, TypeError):
+                errors.append('CGPA must be between 0 and 10.')
 
-                except Exception:
-                    failed += 1
+            try:
+                if row['backlogs']:
+                    backlogs = int(float(row['backlogs']))
 
-            batch.records_imported = successful
-            batch.duplicates_skipped = skipped
-            batch.failed_records = failed
-            batch.import_status = 'COMPLETED'
-            batch.save(update_fields=[
-                'records_imported',
-                'duplicates_skipped',
-                'failed_records',
-                'import_status',
-            ])
+                    if backlogs < 0:
+                        raise ValueError
+            except (ValueError, TypeError):
+                errors.append(
+                    'Backlogs must be a non-negative integer.'
+                )
+
+            if Applicant.objects.filter(
+                email__iexact=row['email']
+            ).exists():
+                errors.append('Email already exists in the system.')
+
+            if errors:
+                row['errors'] = errors
+                failed += 1
+                continue
+
+            try:
+                skills = [
+                    item.strip()
+                    for item in row['skills'].split(',')
+                    if item.strip()
+                ]
+
+                Applicant.objects.create(
+                    user=None,
+                    name=row['name'],
+                    email=row['email'],
+                    phone=row['phone'],
+                    role='APPLICANT',
+                    qualification=row['qualification'],
+                    degree=row['degree'],
+                    college=batch.college,
+                    student_id=row['student_id'],
+                    department=row['department'],
+                    graduation_year=graduation_year,
+                    cgpa=cgpa,
+                    backlogs=backlogs,
+                    skills=skills,
+                )
+
+                successful += 1
+
+            except Exception:
+                failed += 1
+
+        batch.records_imported = successful
+        batch.duplicates_skipped = skipped
+        batch.failed_records = failed
+        batch.import_status = 'COMPLETED'
+
+        batch.save(update_fields=[
+            'records_imported',
+            'duplicates_skipped',
+            'failed_records',
+            'import_status',
+        ])
 
         request.session.pop('student_import_preview', None)
 
@@ -3004,3 +3542,4 @@ def get_colleges_by_city(request, city_id):
             institutions.values('id', 'college_name')
         )
     })
+

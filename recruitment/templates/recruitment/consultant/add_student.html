@@ -2,73 +2,172 @@
 {% extends 'recruitment/base.html' %}
 
 {% block content %}
-<div class="container">
-    <h1>Add Student</h1>
 
-    <form method="POST">
-        {% csrf_token %}
+<div class="container" style="padding:35px 0 50px;">
 
-        <label>Full Name *</label>
-        <input type="text" name="name"
-               value="{{ form_data.name|default:'' }}" required>
+    <div class="card" style="padding:25px;">
 
-        <label>Email *</label>
-        <input type="email" name="email"
-               value="{{ form_data.email|default:'' }}" required>
+        <div style="
+            display:flex;
+            justify-content:space-between;
+            align-items:center;
+            flex-wrap:wrap;
+            gap:15px;
+            margin-bottom:25px;
+        ">
+            <div>
+                <h1>Add Student</h1>
+                <p class="text-muted">
+                    Register a student manually or import multiple students
+                    using a data sheet.
+                </p>
+            </div>
 
-        <label>Phone *</label>
-        <input type="text" name="phone"
-               value="{{ form_data.phone|default:'' }}" required>
+              <a href="{% url 'consultant_import_students' %}"
+                     class="btn btn-primary">
+                     <i class="fas fa-file-import"></i>
+                     Import Student
+              </a>
+        </div>
 
-        <label>College *</label>
-        <select name="college" required>
-            <option value="">Select College</option>
-            {% for college in colleges %}
-                <option value="{{ college.id }}"
-                    {% if form_data.college == college.id|stringformat:"s" %}
-                        selected
-                    {% endif %}>
-                    {{ college.college_name }}
-                </option>
-            {% endfor %}
-        </select>
+        <form method="POST">
+            {% csrf_token %}
 
-        <label>Qualification *</label>
-        <input type="text" name="qualification"
-               value="{{ form_data.qualification|default:'' }}" required>
+            <div class="form-group mb-3">
+                <label>Full Name *</label>
+                <input type="text"
+                       name="name"
+                       class="form-control"
+                       value="{{ form_data.name|default:'' }}"
+                       required>
+            </div>
 
-        <label>Degree</label>
-        <input type="text" name="degree"
-               value="{{ form_data.degree|default:'' }}">
+            <div class="form-group mb-3">
+                <label>Email *</label>
+                <input type="email"
+                       name="email"
+                       class="form-control"
+                       value="{{ form_data.email|default:'' }}"
+                       required>
+            </div>
 
-        <label>Student ID / Roll Number</label>
-        <input type="text" name="student_id"
-               value="{{ form_data.student_id|default:'' }}">
+            <div class="form-group mb-3">
+                <label>Phone *</label>
+                <input type="text"
+                       name="phone"
+                       class="form-control"
+                       value="{{ form_data.phone|default:'' }}"
+                       required>
+            </div>
 
-        <label>Department</label>
-        <input type="text" name="department"
-               value="{{ form_data.department|default:'' }}">
+            <div class="form-group mb-3">
+                <label>College *</label>
+                <select name="college" class="form-control" required>
+                    <option value="">Select College</option>
 
-        <label>Graduation Year</label>
-        <input type="number" name="graduation_year"
-               value="{{ form_data.graduation_year|default:'' }}">
+                    {% for college in colleges %}
+                        <option value="{{ college.id }}"
+                            {% if form_data.college == college.id|stringformat:"s" %}
+                                selected
+                            {% endif %}>
+                            {{ college.college_name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
 
-        <label>CGPA (out of 10)</label>
-        <input type="number" step="0.01" min="0" max="10"
-               name="cgpa" value="{{ form_data.cgpa|default:'' }}">
+            <div class="form-group mb-3">
+                <label>Qualification *</label>
+                <input type="text"
+                       name="qualification"
+                       class="form-control"
+                       value="{{ form_data.qualification|default:'' }}"
+                       required>
+            </div>
 
-        <label>Backlogs</label>
-        <input type="number" min="0" name="backlogs"
-               value="{{ form_data.backlogs|default:'' }}">
+            <div class="form-group mb-3">
+                <label>Degree</label>
+                <input type="text"
+                       name="degree"
+                       class="form-control"
+                       value="{{ form_data.degree|default:'' }}">
+            </div>
 
-        <label>Skills (comma-separated)</label>
-        <textarea name="skills">{{ form_data.skills|default:'' }}</textarea>
+            <div class="form-group mb-3">
+                <label>Student ID / Roll Number</label>
+                <input type="text"
+                       name="student_id"
+                       class="form-control"
+                       value="{{ form_data.student_id|default:'' }}">
+            </div>
 
-        <button type="submit">Save Student</button>
-    </form>
+            <div class="form-group mb-3">
+                <label>Department</label>
+                <input type="text"
+                       name="department"
+                       class="form-control"
+                       value="{{ form_data.department|default:'' }}">
+            </div>
 
-    <a href="{% url 'consultant_students' %}">
-        Back to Students
-    </a>
+            <div class="form-group mb-3">
+                <label>Graduation Year</label>
+                <input type="number"
+                       name="graduation_year"
+                       class="form-control"
+                       value="{{ form_data.graduation_year|default:'' }}">
+            </div>
+
+            <div class="form-group mb-3">
+                <label>CGPA (out of 10)</label>
+                <input type="number"
+                       step="0.01"
+                       min="0"
+                       max="10"
+                       name="cgpa"
+                       class="form-control"
+                       value="{{ form_data.cgpa|default:'' }}">
+            </div>
+
+            <div class="form-group mb-3">
+                <label>Backlogs</label>
+                <input type="number"
+                       min="0"
+                       name="backlogs"
+                       class="form-control"
+                       value="{{ form_data.backlogs|default:'' }}">
+            </div>
+
+            <div class="form-group mb-4">
+                <label>Skills (comma-separated)</label>
+                <textarea name="skills"
+                          class="form-control"
+                          rows="3">{{ form_data.skills|default:'' }}</textarea>
+            </div>
+
+            <div style="
+                display:flex;
+                gap:10px;
+                flex-wrap:wrap;
+                align-items:center;
+            ">
+
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save"></i>
+                    Save Student
+                </button>
+
+
+                <a href="{% url 'consultant_students' %}"
+                   class="btn btn-outline-secondary">
+                    Back to Students
+                </a>
+
+            </div>
+
+        </form>
+
+    </div>
+
 </div>
+
 {% endblock %}

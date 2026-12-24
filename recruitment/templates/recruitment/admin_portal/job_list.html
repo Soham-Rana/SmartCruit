@@ -1,0 +1,182 @@
+
+{% extends 'recruitment/base.html' %}
+
+{% block content %}
+<div class="container">
+
+    <div class="section-head">
+        <div>
+            <span class="badge badge-purple">Admin Portal</span>
+            <h1 style="margin-top:8px;">Job Advertisements</h1>
+            <p style="color:var(--text-muted);">
+                Create, edit, publish and manage imported or manually added jobs.
+            </p>
+        </div>
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <a href="{% url 'admin_import' %}" class="btn btn-outline btn-sm">
+                Import Jobs
+            </a>
+            <a href="{% url 'admin_job_create' %}" class="btn btn-primary btn-sm">
+                + Create Job
+            </a>
+        </div>
+    </div>
+
+    <div class="card" style="margin-bottom:22px;">
+        <form method="GET"
+              style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:12px;align-items:end;">
+
+            <div>
+                <label>Search</label>
+                <input type="text" name="search"
+                       value="{{ search }}"
+                       placeholder="Job title, company or description">
+            </div>
+
+            <div>
+                <label>Status</label>
+                <select name="status">
+                    <option value="">All statuses</option>
+                    <option value="OPEN" {% if status_filter == 'OPEN' %}selected{% endif %}>Open</option>
+                    <option value="DRAFT_PREVIEW" {% if status_filter == 'DRAFT_PREVIEW' %}selected{% endif %}>Draft</option>
+                    <option value="CLOSED" {% if status_filter == 'CLOSED' %}selected{% endif %}>Closed</option>
+                </select>
+            </div>
+
+            <div>
+                <label>Category</label>
+                <select name="category">
+                    <option value="">All categories</option>
+                    {% for category in categories %}
+                        <option value="{{ category.pk }}"
+                            {% if category_filter == category.pk|stringformat:"s" %}selected{% endif %}>
+                            {{ category.category_name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label>Source</label>
+                <select name="source">
+                    <option value="">All sources</option>
+                    <option value="MANUAL" {% if source_filter == 'MANUAL' %}selected{% endif %}>Manual</option>
+                    <option value="IMPORTED" {% if source_filter == 'IMPORTED' %}selected{% endif %}>Imported</option>
+                </select>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Filter</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <div style="overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;min-width:850px;">
+                <thead>
+                    <tr>
+                        <th style="text-align:left;padding:13px;">Job</th>
+                        <th style="text-align:left;padding:13px;">Category</th>
+                        <th style="text-align:left;padding:13px;">Deadline</th>
+                        <th style="text-align:left;padding:13px;">Applications</th>
+                        <th style="text-align:left;padding:13px;">Source</th>
+                        <th style="text-align:left;padding:13px;">Status</th>
+                        <th style="text-align:left;padding:13px;">Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for job in jobs %}
+                    <tr style="border-top:1px solid var(--border-color, #ddd);">
+                        <td style="padding:13px;">
+                            <strong>{{ job.job_title }}</strong><br>
+                            <span style="color:var(--text-muted);">
+                                {{ job.company_name }}
+                            </span>
+                        </td>
+
+                        <td style="padding:13px;">
+                            {{ job.category.category_name }}
+                        </td>
+
+                        <td style="padding:13px;">
+                            {{ job.application_deadline|date:"d M Y" }}
+                        </td>
+
+                        <td style="padding:13px;">
+                            {{ job.applications.count }}
+                        </td>
+
+                        <td style="padding:13px;">
+                            {% if job.batch_id %}
+                                <span class="badge">Imported</span>
+                            {% else %}
+                                <span class="badge badge-purple">Manual</span>
+                            {% endif %}
+                        </td>
+
+                        <td style="padding:13px;">
+                            {% if job.status == 'OPEN' %}
+                                <span class="badge badge-success">Open</span>
+                            {% elif job.status == 'CLOSED' %}
+                                <span class="badge badge-danger">Closed</span>
+                            {% else %}
+                                <span class="badge">Draft</span>
+                            {% endif %}
+                        </td>
+
+                        <td style="padding:13px;">
+                            <div style="display:flex;gap:7px;flex-wrap:wrap;">
+                                <a href="{% url 'admin_job_edit' job.job_id %}"
+                                   class="btn btn-outline btn-sm">
+                                    Edit
+                                </a>
+
+                                <form method="POST"
+                                      action="{% url 'admin_job_status' job.job_id %}">
+                                    {% csrf_token %}
+
+                                    {% if job.status == 'OPEN' %}
+                                        <input type="hidden" name="status" value="CLOSED">
+                                        <button type="submit" class="btn btn-outline btn-sm">
+                                            Close
+                                        </button>
+                                    {% else %}
+                                        <input type="hidden" name="status" value="OPEN">
+                                        <button type="submit" class="btn btn-primary btn-sm">
+                                            Publish
+                                        </button>
+                                    {% endif %}
+                                </form>
+
+                                <form method="POST"
+                                      action="{% url 'admin_job_delete' job.job_id %}"
+                                      onsubmit="return confirm('Delete this job advertisement? Jobs with applications cannot be deleted.');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-outline btn-sm">
+                                        Delete
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" style="text-align:center;padding:35px;">
+                            No job advertisements found.
+                            <br><br>
+                            <a href="{% url 'admin_job_create' %}"
+                               class="btn btn-primary btn-sm">
+                                Create your first job
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
