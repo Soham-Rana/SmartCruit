@@ -413,6 +413,7 @@ erDiagram
         string email
         string password
     }
+
     CONSULTANT_PROFILE {
         int id PK
         int user_id FK
@@ -420,16 +421,19 @@ erDiagram
         string contact_phone
         string status
     }
+
     CITY {
         int id PK
         string city_name
         string state_name
     }
+
     INSTITUTION_DIRECTORY {
         int id PK
         int city_id FK
         string college_name
     }
+
     COLLEGE {
         int id PK
         int consultant_id FK
@@ -438,10 +442,11 @@ erDiagram
         string college_name
         string location
     }
+
     APPLICANT {
         int applicant_id PK
-        int user_id FK "Nullable"
-        int college_id FK "Nullable"
+        int user_id FK
+        int college_id FK
         string name
         string email UK
         string qualification
@@ -454,11 +459,13 @@ erDiagram
         string resume_path
         string resume_parse_status
     }
+
     JOBCATEGORY {
         int category_id PK
         string category_name UK
         string description
     }
+
     IMPORT_BATCH {
         int batch_id PK
         int admin_id FK
@@ -469,10 +476,11 @@ erDiagram
         int duplicates_skipped
         string import_status
     }
+
     JOB_POSTING {
         int job_id PK
         int category_id FK
-        int batch_id FK "Nullable"
+        int batch_id FK
         string company_name
         string job_title
         string description
@@ -480,6 +488,7 @@ erDiagram
         date application_deadline
         string status
     }
+
     STUDENT_IMPORT_BATCH {
         int id PK
         int consultant_id FK
@@ -491,6 +500,7 @@ erDiagram
         int failed_records
         string import_status
     }
+
     STUDENT_CONSENT {
         int id PK
         int applicant_id FK
@@ -503,9 +513,10 @@ erDiagram
         datetime granted_at
         datetime revoked_at
     }
+
     JOB_ELIGIBILITY_CRITERIA {
         int id PK
-        int job_id FK UK
+        int job_id FK
         decimal minimum_cgpa
         int maximum_backlogs
         json eligible_departments
@@ -513,6 +524,7 @@ erDiagram
         json eligible_graduation_years
         json required_skills
     }
+
     BULK_APPLICATION_BATCH {
         int id PK
         int consultant_id FK
@@ -523,16 +535,18 @@ erDiagram
         int failed
         string status
     }
+
     APPLICATION {
         int application_id PK
         int applicant_id FK
         int job_id FK
-        int submitted_by_consultant_id FK "Nullable"
-        int bulk_batch_id FK "Nullable"
+        int submitted_by_consultant_id FK
+        int bulk_batch_id FK
         datetime applied_at
         string application_status
         string submission_source
     }
+
     INTERVIEW_SLOT {
         int slot_id PK
         int category_id FK
@@ -541,14 +555,16 @@ erDiagram
         int capacity
         int booked_count
     }
+
     INTERVIEW {
         int interview_id PK
-        int application_id FK UK
+        int application_id FK
         int slot_id FK
         string interview_status
         string scheduling_mode
         datetime scheduled_at
     }
+
     NOTIFICATION {
         int notification_id PK
         int applicant_id FK
@@ -564,29 +580,38 @@ erDiagram
     USER ||--o| CONSULTANT_PROFILE : owns
     USER o|--o| APPLICANT : account_for
     USER ||--o{ IMPORT_BATCH : creates
+
     CONSULTANT_PROFILE ||--o{ COLLEGE : manages
     CITY ||--o{ INSTITUTION_DIRECTORY : contains
     CITY o|--o{ COLLEGE : locates
     INSTITUTION_DIRECTORY o|--o{ COLLEGE : matches
     COLLEGE o|--o{ APPLICANT : associated_with
+
     CONSULTANT_PROFILE ||--o{ STUDENT_IMPORT_BATCH : creates
     COLLEGE ||--o{ STUDENT_IMPORT_BATCH : receives
-    CONSULTANT_PROFILE ||--o{ STUDENT_CONSENT : requests_or_manages
+
+    CONSULTANT_PROFILE ||--o{ STUDENT_CONSENT : manages
     APPLICANT ||--o{ STUDENT_CONSENT : grants
+
     IMPORT_BATCH o|--o{ JOB_POSTING : imports
     JOBCATEGORY ||--o{ JOB_POSTING : classifies
     JOB_POSTING ||--o| JOB_ELIGIBILITY_CRITERIA : defines
+
     CONSULTANT_PROFILE ||--o{ BULK_APPLICATION_BATCH : submits
     JOB_POSTING ||--o{ BULK_APPLICATION_BATCH : receives
+
     APPLICANT ||--o{ APPLICATION : submits
     JOB_POSTING ||--o{ APPLICATION : receives
     CONSULTANT_PROFILE o|--o{ APPLICATION : submits_for
     BULK_APPLICATION_BATCH o|--o{ APPLICATION : groups
+
     JOBCATEGORY ||--o{ INTERVIEW_SLOT : restricts
     APPLICATION ||--o| INTERVIEW : may_have
     INTERVIEW_SLOT ||--o{ INTERVIEW : hosts
+
     APPLICANT ||--o{ NOTIFICATION : receives
     APPLICATION ||--o{ NOTIFICATION : triggers
+
 ```
 
 ### Main entity responsibilities
