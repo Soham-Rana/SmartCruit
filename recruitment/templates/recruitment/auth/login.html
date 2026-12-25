@@ -11,7 +11,7 @@
       Sign in to access your role-protected portal.
     </p>
 
-    <!-- Login Tabs -->
+    <!-- LOGIN TABS -->
     <div class="tabs" style="width:100%; display:grid; grid-template-columns:1fr 1fr 1fr;">
 
       <button type="button" class="tab-btn active" data-target="clientLogin">
@@ -33,18 +33,19 @@
 
       <form method="post">
         {% csrf_token %}
-        <input type="hidden" name="login_role" value="client" />
+        <input type="hidden" name="next" value="{{ next }}">
+        <input type="hidden" name="login_role" value="client">
 
         <div class="form-group">
           <label class="form-label">Applicant Email</label>
           <input type="email" name="email" class="form-control"
-                 placeholder="you@example.com" required />
+                 placeholder="you@example.com" required>
         </div>
 
         <div class="form-group">
           <label class="form-label">Password</label>
           <input type="password" name="password" class="form-control"
-                 placeholder="••••••••" required />
+                 placeholder="••••••••" required>
         </div>
 
         <button type="submit" class="btn btn-primary" style="width:100%;">
@@ -59,18 +60,19 @@
 
       <form method="post">
         {% csrf_token %}
-        <input type="hidden" name="login_role" value="admin" />
+        <input type="hidden" name="next" value="{{ next }}">
+        <input type="hidden" name="login_role" value="admin">
 
         <div class="form-group">
           <label class="form-label">Admin Email or Username</label>
           <input type="text" name="email" class="form-control"
-                 placeholder="admin" required />
+                 placeholder="admin" required>
         </div>
 
         <div class="form-group">
           <label class="form-label">Admin Password</label>
           <input type="password" name="password" class="form-control"
-                 placeholder="••••••••" required />
+                 placeholder="••••••••" required>
         </div>
 
         <button type="submit" class="btn btn-primary" style="width:100%;">
@@ -89,13 +91,13 @@
         <div class="form-group">
           <label class="form-label">Consultant Email</label>
           <input type="email" name="email" class="form-control"
-                 placeholder="consultant@example.com" required />
+                 placeholder="consultant@example.com" required>
         </div>
 
         <div class="form-group">
           <label class="form-label">Password</label>
           <input type="password" name="password" class="form-control"
-                 placeholder="••••••••" required />
+                 placeholder="••••••••" required>
         </div>
 
         <button type="submit" class="btn btn-primary" style="width:100%;">
@@ -105,17 +107,19 @@
 
     </div>
 
-    <!-- Registration Links -->
+    <!-- REGISTRATION LINKS -->
     <p style="text-align:center; margin-top:18px; font-size:0.88rem; color:var(--text-muted);">
       New applicant?
-      <a href="{% url 'register' %}" style="color:var(--primary); font-weight:600;">
+      <a href="{% url 'register' %}?next={{ next|urlencode }}"
+         style="color:var(--primary); font-weight:600;">
         Create an account
       </a>
     </p>
 
     <p style="text-align:center; margin-top:10px; font-size:0.88rem; color:var(--text-muted);">
       Placement cell or recruitment agency?
-      <a href="{% url 'consultant_register' %}" style="color:var(--primary); font-weight:600;">
+      <a href="{% url 'consultant_register' %}"
+         style="color:var(--primary); font-weight:600;">
         Register as Consultant
       </a>
     </p>

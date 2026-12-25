@@ -1,3 +1,7 @@
+"""SmartCruit views: Consultant-Portal features merged with main applicant features.
+
+"""
+
 import csv
 import mimetypes
 import os
@@ -150,6 +154,8 @@ def home(request):
 
 
 def register_view(request):
+    next_url = request.POST.get('next', request.GET.get('next', '')).strip()
+
     if request.method == 'POST':
         name = request.POST.get('name', '').strip()
         phone = request.POST.get('phone', '').strip()
@@ -158,89 +164,72 @@ def register_view(request):
         password = request.POST.get('password', '')
         resume = request.FILES.get('resume')
 
-        if not all([name, phone, email, qualification, password]):
-            messages.error(request, "Please fill in all required fields.")
-            return render(
-                request,
-                'recruitment/auth/register.html',
-                {'portal': 'public'},
-            )
+        profile_data = {
+            'date_of_birth': request.POST.get('date_of_birth', '').strip(),
+            'gender': request.POST.get('gender', '').strip(),
+            'address': request.POST.get('address', '').strip(),
+            'city': request.POST.get('city', '').strip(),
+            'state': request.POST.get('state', '').strip(),
+            'country': request.POST.get('country', '').strip(),
+            'postal_code': request.POST.get('postal_code', '').strip(),
+            'linkedin': request.POST.get('linkedin', '').strip(),
+            'github': request.POST.get('github', '').strip(),
+            'portfolio': request.POST.get('portfolio', '').strip(),
+            'education': [], 'experience': [], 'certifications': [], 'awards': [],
+        }
 
-        if (
-            User.objects.filter(email__iexact=email).exists()
-            or Applicant.objects.filter(email__iexact=email).exists()
-        ):
-            messages.error(
-                request,
-                "An account with this email already exists. Please log in.",
-            )
-            return render(
-                request,
-                'recruitment/auth/register.html',
-                {'portal': 'public'},
-            )
+        context = {'portal': 'public', 'next': next_url}
+        if not all([name, phone, email, qualification, password]):
+            messages.error(request, 'Please fill in all required fields.')
+            return render(request, 'recruitment/auth/register.html', context)
+        if (User.objects.filter(email__iexact=email).exists()
+                or Applicant.objects.filter(email__iexact=email).exists()):
+            messages.error(request, 'An account with this email already exists. Please log in.')
+            return render(request, 'recruitment/auth/register.html', context)
+        if len(password) < 8:
+            messages.error(request, 'Password must contain at least 8 characters.')
+            return render(request, 'recruitment/auth/register.html', context)
 
         is_valid, err_msg = validate_resume_file(resume)
-
         if not is_valid:
             messages.error(request, err_msg)
-            return render(
-                request,
-                'recruitment/auth/register.html',
-                {'portal': 'public'},
-            )
+            return render(request, 'recruitment/auth/register.html', context)
 
         with transaction.atomic():
             user = User.objects.create_user(
-                username=email,
-                email=email,
-                password=password,
-                first_name=name,
+                username=email, email=email, password=password, first_name=name,
             )
-
             applicant = Applicant.objects.create(
-                user=user,
-                name=name,
-                email=email,
-                phone=phone,
-                role='APPLICANT',
-                qualification=qualification,
+                user=user, name=name, email=email, phone=phone,
+                role='APPLICANT', qualification=qualification,
                 resume_path=resume,
                 resume_mime_type=getattr(resume, 'content_type', ''),
                 resume_size_kb=max(1, resume.size // 1024),
+                profile_data=profile_data,
             )
 
         try:
             parsed = parse_resume_file(resume)
-
-            applicant.parsed_resume_text = parsed["text"]
+            applicant.parsed_resume_text = parsed.get('text', '')
             applicant.parsed_resume_data = parsed
-            applicant.resume_parse_status = "COMPLETED"
-
+            applicant.resume_parse_status = 'COMPLETED'
             applicant.save(update_fields=[
-                "parsed_resume_text",
-                "parsed_resume_data",
-                "resume_parse_status",
+                'parsed_resume_text', 'parsed_resume_data', 'resume_parse_status'
             ])
-
         except Exception as exc:
-            applicant.resume_parse_status = "FAILED"
-            applicant.save(update_fields=["resume_parse_status"])
-            print(f"Resume parsing failed: {exc}")
+            applicant.resume_parse_status = 'FAILED'
+            applicant.save(update_fields=['resume_parse_status'])
+            print(f'Resume parsing failed: {exc}')
 
         login(request, user)
-
-        messages.success(
-            request,
-            f"Welcome, {name}! Your profile and resume have been saved.",
-        )
+        messages.success(request, f'Welcome, {name}! Your candidate profile has been created.')
+        if next_url.startswith('/') and not next_url.startswith('//'):
+            return redirect(next_url)
         return redirect('client_jobs')
 
-    return render(
-        request,
-        'recruitment/auth/register.html',
-        {'portal': 'public'},
-    )
+    return render(request, 'recruitment/auth/register.html', {
+        'portal': 'public', 'next': next_url,
+    })
 
 # ============================================================
 # ADMIN REGISTRATION AND LOGIN
@@ -472,89 +461,49 @@ def consultant_login(request):
 # ============================================================
 
 def login_view(request):
+    next_url = request.POST.get('next', request.GET.get('next', '')).strip()
     if request.method == 'POST':
         email = request.POST.get('email', '').strip().lower()
         password = request.POST.get('password', '')
         login_role = request.POST.get('login_role', 'client')
-
-        user_obj = (
-            User.objects.filter(email__iexact=email).first()
-            or User.objects.filter(username__iexact=email).first()
-        )
-
-        user = (
-            authenticate(
-                request,
-                username=user_obj.username,
-                password=password,
-            )
-            if user_obj else None
-        )
+        user_obj = (User.objects.filter(email__iexact=email).first()
+                    or User.objects.filter(username__iexact=email).first())
+        user = (authenticate(request, username=user_obj.username, password=password)
+                if user_obj else None)
+        context = {'portal': 'public', 'next': next_url}
 
         if user is None:
-            messages.error(request, "Invalid email or password.")
-            return render(
-                request,
-                'recruitment/auth/login.html',
-                {'portal': 'public'},
-            )
-
+            messages.error(request, 'Invalid email or password.')
+            return render(request, 'recruitment/auth/login.html', context)
         if hasattr(user, 'consultant_profile'):
-            messages.error(
-                request,
-                "This is a Consultant account. Please use Consultant Login.",
-            )
-            return render(
-                request,
-                'recruitment/auth/login.html',
-                {'portal': 'public'},
-            )
+            messages.error(request, 'This is a Consultant account. Please use Consultant Login.')
+            return render(request, 'recruitment/auth/login.html', context)
 
         if login_role == 'admin':
             if not user.is_staff:
-                messages.error(
-                    request,
-                    "Access denied. This account does not have Admin privileges.",
-                )
-                return render(
-                    request,
-                    'recruitment/auth/login.html',
-                    {'portal': 'public'},
-                )
-
+                messages.error(request, 'Access denied. This account does not have Admin privileges.')
+                return render(request, 'recruitment/auth/login.html', context)
             login(request, user)
-
-            messages.success(
-                request,
-                f"Welcome back, Admin ({user.username})!",
-            )
+            messages.success(request, f'Welcome back, Admin ({user.username})!')
             return redirect('admin_dashboard')
 
-        else:
-            if user.is_staff and not hasattr(user, 'applicant_profile'):
-                messages.error(
-                    request,
-                    "This is an Admin account. Please switch to the Admin Login tab.",
-                )
-                return render(
-                    request,
-                    'recruitment/auth/login.html',
-                    {'portal': 'public'},
-                )
+        if user.is_staff and not hasattr(user, 'applicant_profile'):
+            messages.error(request, 'This is an Admin account. Please switch to the Admin Login tab.')
+            return render(request, 'recruitment/auth/login.html', context)
+        if not hasattr(user, 'applicant_profile'):
+            messages.error(request, 'This account does not have an Applicant profile.')
+            return render(request, 'recruitment/auth/login.html', context)
 
-            login(request, user)
+        login(request, user)
+        messages.success(request, f'Welcome back, {user.first_name or user.username}!')
+        if next_url.startswith('/') and not next_url.startswith('//'):
+            return redirect(next_url)
+        return redirect('client_jobs')
 
-            messages.success(
-                request,
-                f"Welcome back, {user.first_name or user.username}!",
-            )
-            return redirect('client_jobs')
-
-    return render(
-        request,
-        'recruitment/auth/login.html',
-        {'portal': 'public'},
-    )
+    return render(request, 'recruitment/auth/login.html', {
+        'portal': 'public',
+        'next': request.GET.get('next', ''),
+    })
 
 
 def logout_view(request):
@@ -625,6 +574,118 @@ def client_jobs(request):
 
 
 @login_required(login_url='login')
+def parse_resume_ajax(request):
+
+    if request.method != 'POST':
+
+        return JsonResponse(
+            {
+                'success': False,
+                'error': 'Only POST requests are allowed.'
+            },
+            status=405
+        )
+
+    resume = request.FILES.get('resume')
+
+    if not resume:
+
+        return JsonResponse(
+            {
+                'success': False,
+                'error': 'Please select a resume.'
+            },
+            status=400
+        )
+
+    is_valid, error_message = validate_resume_file(resume)
+
+    if not is_valid:
+
+        return JsonResponse(
+            {
+                'success': False,
+                'error': error_message
+            },
+            status=400
+        )
+
+    try:
+
+        parsed = parse_resume_file(resume)
+
+        print(
+            "LINKEDIN FROM PARSER:",
+            repr(parsed.get('linkedin'))
+        )
+
+        print(
+            "GITHUB FROM PARSER:",
+            repr(parsed.get('github'))
+        )
+
+        data = {
+
+            'name': parsed.get('name', ''),
+            'email': parsed.get('email', ''),
+            'phone': parsed.get('phone', ''),
+
+            'linkedin': parsed.get('linkedin', ''),
+            'github': parsed.get('github', ''),
+
+            'qualification': parsed.get('qualification', ''),
+            'college': parsed.get('college', ''),
+            'university': parsed.get('university', ''),
+            'course': parsed.get('course', ''),
+            'passing_year': parsed.get('passing_year', ''),
+            'grade': parsed.get('grade', ''),
+            'percentage': parsed.get('percentage', ''),
+
+            'skills': parsed.get('skills', ''),
+            'education': parsed.get('education', ''),
+            'experience': parsed.get('experience', ''),
+            'certifications': parsed.get('certifications', ''),
+            'awards': parsed.get('awards', ''),
+            'projects': parsed.get('projects', ''),
+        }
+
+        # Convert extracted values into JSON-safe strings.
+        for key, value in data.items():
+
+            if isinstance(value, list):
+                data[key] = '\n'.join(str(item) for item in value)
+
+            elif value is None:
+                data[key] = ''
+
+            else:
+                data[key] = str(value)
+
+        print("FINAL AJAX DATA:", data)
+
+        return JsonResponse(
+            {
+                'success': True,
+                'data': data,
+            }
+        )
+
+    except Exception as exc:
+
+        print(f"AJAX resume parsing error: {exc}")
+
+        return JsonResponse(
+            {
+                'success': False,
+                'error': (
+                    'Could not read this resume. '
+                    'Please try another PDF or DOCX file.'
+                )
+            },
+            status=400
+        )
+
+
 def client_apply(request, job_id):
     if not hasattr(request.user, 'applicant_profile'):
         messages.error(
@@ -2005,16 +2066,6 @@ def consultant_add_college(request):
 
 
 @consultant_required
-def get_colleges_by_city(request, city_id):
-    city = get_object_or_404(City, id=city_id)
-
-    institutions = InstitutionDirectory.objects.filter(
-        city=city
-    ).values('id', 'college_name')
-
-    return JsonResponse({
-        'colleges': list(institutions)
-    })
 
 
 # ============================================================

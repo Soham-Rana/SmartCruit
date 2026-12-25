@@ -315,6 +315,8 @@ class Applicant(models.Model):
     )
 
     resume_size_kb = models.PositiveIntegerField(default=0)
+    profile_data = models.JSONField(default=dict, blank=True)
+
 
     # Resume parsing information
 
@@ -325,10 +327,6 @@ class Applicant(models.Model):
         blank=True
     )
 
-    profile_data = models.JSONField(
-    default=dict,
-    blank=True
-    )
 
     RESUME_PARSE_STATUS_CHOICES = [
         ('PENDING', 'Pending'),
