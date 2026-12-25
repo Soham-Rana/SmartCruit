@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="520" height="112" viewBox="0 0 520 112" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="112" viewBox="0 0 560 112" role="img" aria-labelledby="title desc">
   <title id="title">SmartCruit</title>
   <desc id="desc">SC monogram in a blue to purple rounded square followed by the SmartCruit wordmark.</desc>
   <defs>
@@ -17,5 +17,5 @@
   <rect x="8" y="8" width="96" height="96" rx="26" fill="url(#brandGradient)" filter="url(#shadow)"/>
   <text x="56" y="72" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="43" font-weight="800" letter-spacing="-3" fill="#ffffff">SC</text>
   <text x="126" y="72" font-family="Arial, Helvetica, sans-serif" font-size="50" font-weight="800" letter-spacing="-2.1" fill="#0f172a">Smart</text>
-  <text x="263" y="72" font-family="Arial, Helvetica, sans-serif" font-size="50" font-weight="800" letter-spacing="-2.1" fill="url(#wordGradient)">Cruit</text>
+  <text x="286" y="72" font-family="Arial, Helvetica, sans-serif" font-size="50" font-weight="800" letter-spacing="-2.1" fill="url(#wordGradient)">Cruit</text>
 </svg>
