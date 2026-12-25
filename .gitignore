@@ -5,8 +5,9 @@ __pycache__/
 *.py[cod]
 *.pyo
 
-# Django local database & uploaded files
-db.sqlite3
+# Django local databases & uploaded files
+*.sqlite3
+*.sqlite3-journal
 media/
 
 # Secrets & Environment Variables
