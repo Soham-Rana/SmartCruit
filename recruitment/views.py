@@ -695,6 +695,8 @@ def client_apply(request, job_id):
         return redirect('client_jobs')
 
     applicant = request.user.applicant_profile
+    profile = applicant.profile_data or {}
+    parsed = applicant.parsed_resume_data or {}
 
     job = get_object_or_404(
         JobPosting.objects.select_related('category'),
@@ -732,12 +734,14 @@ def client_apply(request, job_id):
                 return render(
                     request,
                     'recruitment/client/apply.html',
-                    {
-                        'portal': 'client',
-                        'job': job,
-                        'applicant': applicant,
-                    },
-                )
+                {
+                    'portal': 'client',
+                    'job': job,
+                    'applicant': applicant,
+                    'profile': profile,
+                    'parsed': parsed,
+                }
+            )
 
             applicant.resume_path = new_resume
             applicant.resume_mime_type = getattr(
@@ -777,7 +781,9 @@ def client_apply(request, job_id):
                     'portal': 'client',
                     'job': job,
                     'applicant': applicant,
-                },
+                    'profile': profile,
+                    'parsed': parsed,
+                }
             )
 
         Application.objects.create(
@@ -799,7 +805,9 @@ def client_apply(request, job_id):
             'portal': 'client',
             'job': job,
             'applicant': applicant,
-        },
+            'profile': profile,
+            'parsed': parsed,
+        }
     )
 
 

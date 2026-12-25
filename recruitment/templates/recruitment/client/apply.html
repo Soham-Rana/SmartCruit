@@ -269,7 +269,7 @@
                     name="education"
                     class="form-control"
                     rows="4"
-                    placeholder="Degree, college, university, passing year, CGPA or percentage">{{ profile.education|default:parsed.education|default_if_none:"" }}</textarea>
+                    placeholder="Degree, college, university, passing year, CGPA or percentage">{{ profile.education|default:"" }}</textarea>
             </div>
 
             <!-- PROFESSIONAL EXPERIENCE -->
@@ -282,7 +282,7 @@
                     name="experience"
                     class="form-control"
                     rows="4"
-                    placeholder="Company, job title, duration and responsibilities">{{ profile.experience|default:parsed.experience|default_if_none:"" }}</textarea>
+                    placeholder="Company, job title, duration and responsibilities">{{ profile.experience|default:"" }}</textarea>
             </div>
 
             <!-- ADDITIONAL INFORMATION -->
@@ -295,7 +295,7 @@
                     name="certifications"
                     class="form-control"
                     rows="3"
-                    placeholder="List your certifications">{{ profile.certifications|default:parsed.certifications|default_if_none:"" }}</textarea>
+                    placeholder="List your certifications">{{ profile.certifications|default:"" }}</textarea>
             </div>
 
             <div class="form-group">
@@ -307,7 +307,7 @@
                     name="awards"
                     class="form-control"
                     rows="3"
-                    placeholder="List awards and achievements">{{ profile.awards|default:parsed.awards|default_if_none:"" }}</textarea>
+                    placeholder="List awards and achievements">{{ profile.awards|default:"" }}</textarea>
             </div>
 
             <div class="form-group">
