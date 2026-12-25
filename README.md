@@ -1,6 +1,11 @@
 <div align="center">
+  <img src="assets/smartcruit-logo.svg"
+       alt="SmartCruit Logo"
+       width="360" />
+</div>
 
-# SmartCruit
+<div align="center">
+
 ### A smarter, structured approach to recruitment management
 
 **Automated job ingestion · Candidate management · College/consultant coordination · Fair interview scheduling**
