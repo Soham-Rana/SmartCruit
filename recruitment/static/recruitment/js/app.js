@@ -184,4 +184,42 @@ document.addEventListener('DOMContentLoaded', () => {
     alertBox.addEventListener('click', dismiss);
     setTimeout(dismiss, 5000);
   });
+
+
+/* ==========================================
+   9. SMARTCRUIT MOBILE NAVIGATION
+   ========================================== */
+
+// Keep the active navigation item visible on mobile
+const activeNavLink = document.querySelector(
+    '.nav-links .nav-link.active'
+);
+
+if (activeNavLink && window.innerWidth <= 760) {
+    activeNavLink.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+        inline: 'center'
+    });
+}
+
+// Theme toggle animation
+const themeToggle = document.getElementById("themeToggle");
+
+if (themeToggle) {
+    themeToggle.addEventListener("click", () => {
+
+        themeToggle.classList.remove("theme-animating");
+
+        // Restart animation on every click
+        void themeToggle.offsetWidth;
+
+        themeToggle.classList.add("theme-animating");
+
+        themeToggle.addEventListener("animationend", () => {
+            themeToggle.classList.remove("theme-animating");
+        }, { once: true });
+    });
+}
+
 });

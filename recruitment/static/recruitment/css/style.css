@@ -798,4 +798,671 @@ html.intro-pending .intro-splash {
   }
 }
 
- 
+
+/* ==========================================
+   SMARTCRUIT MOBILE RESPONSIVE FIX
+   ========================================== */
+
+/* Prevent horizontal overflow */
+html,
+body {
+    max-width: 100%;
+}
+
+body {
+    overflow-x: clip;
+}
+
+.nav-inner,
+.nav-panel,
+.nav-links,
+.nav-actions,
+.page-shell,
+main,
+.container,
+.card {
+    min-width: 0;
+}
+
+/* Desktop and tablet navigation */
+.nav-inner {
+    gap: 18px;
+}
+
+.nav-panel {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.nav-links {
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.mobile-nav-toggle {
+    display: none;
+}
+
+/* General responsive safety */
+img,
+video,
+iframe,
+canvas,
+svg {
+    max-width: 100%;
+}
+
+.grid-2,
+.grid-3,
+.grid-4 {
+    grid-template-columns:
+        repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+
+input,
+select,
+textarea,
+button {
+    max-width: 100%;
+}
+
+.table-wrap {
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* ==========================================
+   MOBILE NAVIGATION: TABLETS AND PHONES
+   ========================================== */
+
+@media (max-width: 900px) {
+
+    .nav-inner {
+        padding: 12px 16px;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 10px;
+    }
+
+    .brand {
+        font-size: 1.08rem;
+        flex: 0 0 auto;
+    }
+
+    /* Hamburger button */
+    .mobile-nav-toggle {
+        display: flex;
+        width: 42px;
+        height: 42px;
+        flex: 0 0 42px;
+        margin-left: auto;
+        padding: 10px;
+
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--bg-elevated);
+
+        flex-direction: column;
+        justify-content: center;
+        gap: 5px;
+        cursor: pointer;
+    }
+
+    .mobile-nav-toggle span {
+        display: block;
+        width: 100%;
+        height: 2px;
+        border-radius: 2px;
+        background: var(--text);
+
+        transition:
+            transform .2s ease,
+            opacity .2s ease;
+    }
+
+    /* Hamburger animation */
+    .navbar.menu-open
+    .mobile-nav-toggle span:nth-child(1) {
+        transform: translateY(7px) rotate(45deg);
+    }
+
+    .navbar.menu-open
+    .mobile-nav-toggle span:nth-child(2) {
+        opacity: 0;
+    }
+
+    .navbar.menu-open
+    .mobile-nav-toggle span:nth-child(3) {
+        transform: translateY(-7px) rotate(-45deg);
+    }
+
+    /* Collapsible navigation panel */
+    .nav-panel {
+        display: none;
+        flex: 1 0 100%;
+        width: 100%;
+
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+
+        padding: 10px 0 4px;
+        border-top: 1px solid var(--border);
+    }
+
+    .navbar.menu-open .nav-panel {
+        display: flex;
+    }
+
+    /* Navigation links */
+    .nav-links {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+    }
+
+    .nav-link {
+        display: block;
+        width: 100%;
+        padding: 10px 12px;
+        white-space: normal;
+    }
+
+    /* Login, signup and theme controls */
+    .nav-actions {
+        width: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+
+        padding-top: 10px;
+        border-top: 1px solid var(--border);
+    }
+
+    .nav-actions .badge {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+    }
+
+    /* Hero section */
+    .hero {
+        padding: 42px 18px 34px;
+    }
+
+    .hero h1 {
+        font-size: clamp(2rem, 8vw, 3rem);
+        line-height: 1.12;
+    }
+
+    .hero p {
+        font-size: 1rem;
+        line-height: 1.7;
+    }
+
+    /* Main content */
+    .container {
+        padding: 28px 16px 56px;
+    }
+
+    .card {
+        padding: 20px;
+    }
+}
+
+/* ==========================================
+   SMALL MOBILE PHONES
+   ========================================== */
+
+@media (max-width: 480px) {
+
+    .brand {
+        gap: 8px;
+        font-size: 1rem;
+    }
+
+    .brand-icon {
+        width: 32px;
+        height: 32px;
+    }
+
+    .hero {
+        padding: 34px 16px 30px;
+    }
+
+    .hero h1 {
+        font-size: clamp(1.85rem, 9vw, 2.5rem);
+    }
+
+    .hero p {
+        font-size: .96rem;
+    }
+
+    .container {
+        padding-left: 14px;
+        padding-right: 14px;
+    }
+
+    .card {
+        padding: 18px;
+    }
+
+    .btn {
+        max-width: 100%;
+        white-space: normal;
+    }
+
+    .tabs {
+        max-width: 100%;
+        overflow-x: auto;
+    }
+
+    footer {
+        padding: 22px 16px;
+    }
+}
+
+/* =====================================================
+   SMARTCRUIT: MOBILE HORIZONTAL SCROLL NAVIGATION
+   ===================================================== */
+
+@media (max-width: 760px) {
+
+    /* Navbar container becomes a two-row layout */
+    .nav-inner {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "brand actions"
+            "links links";
+
+        align-items: center;
+        gap: 12px 8px;
+
+        width: 100%;
+        padding: 12px 14px 10px;
+    }
+
+    /* Brand stays on the top left */
+    .nav-inner > .brand {
+        grid-area: brand;
+        min-width: 0;
+        font-size: 1.05rem;
+        gap: 8px;
+        white-space: nowrap;
+    }
+
+    .brand-icon {
+        width: 34px;
+        height: 34px;
+        flex-shrink: 0;
+    }
+
+    /* Theme and account actions stay on top right */
+    .nav-inner > .nav-actions {
+        grid-area: actions;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+        min-width: 0;
+    }
+
+    .nav-actions .theme-toggle {
+        width: 36px;
+        height: 36px;
+        flex-shrink: 0;
+    }
+
+    .nav-actions .btn {
+        padding: 8px 10px;
+        font-size: 0.78rem;
+        white-space: nowrap;
+    }
+
+    .nav-actions .badge {
+        display: none;
+    }
+
+    /* Second row: horizontally scrollable navigation */
+    .nav-inner > .nav-links {
+        grid-area: links;
+
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 7px;
+
+        width: 100%;
+        min-width: 0;
+        overflow-x: auto;
+        overflow-y: hidden;
+
+        padding: 3px 2px 9px;
+        margin: 0;
+
+        white-space: nowrap;
+        scroll-behavior: smooth;
+        scroll-snap-type: x proximity;
+        -webkit-overflow-scrolling: touch;
+
+        scrollbar-width: none;
+        overscroll-behavior-x: contain;
+    }
+
+    /* Hide scrollbar without disabling scrolling */
+    .nav-inner > .nav-links::-webkit-scrollbar {
+        display: none;
+    }
+
+    /* Individual navigation pills */
+    .nav-inner > .nav-links .nav-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+
+        flex: 0 0 auto;
+        width: auto;
+
+        padding: 9px 15px;
+        border-radius: 12px;
+
+        font-size: 0.84rem;
+        font-weight: 700;
+        white-space: nowrap;
+
+        scroll-snap-align: start;
+    }
+
+    /* Active page */
+    .nav-inner > .nav-links .nav-link.active {
+        color: #ffffff;
+        background: linear-gradient(
+            135deg,
+            var(--primary),
+            var(--accent)
+        );
+        box-shadow: 0 4px 14px rgba(59, 130, 246, 0.25);
+    }
+
+    /* Subtle touch feedback */
+    .nav-inner > .nav-links .nav-link:active {
+        transform: scale(0.96);
+    }
+
+    /* Remove any old hamburger controls */
+    .mobile-nav-toggle {
+        display: none !important;
+    }
+}
+
+/* Very narrow phones */
+@media (max-width: 380px) {
+
+    .nav-inner {
+        padding-left: 11px;
+        padding-right: 11px;
+        gap: 10px 5px;
+    }
+
+    .nav-inner > .brand {
+        font-size: 0.94rem;
+    }
+
+    .nav-actions .btn {
+        padding: 7px 8px;
+        font-size: 0.74rem;
+    }
+
+    .nav-actions .theme-toggle {
+        width: 33px;
+        height: 33px;
+    }
+
+    .nav-inner > .nav-links .nav-link {
+        padding: 8px 12px;
+        font-size: 0.8rem;
+    }
+}
+
+
+/* =====================================================
+   SMARTCRUIT MOBILE NAVBAR
+   Two rows + horizontal swipe navigation
+   ===================================================== */
+
+@media only screen and (max-width: 760px) {
+
+    .navbar {
+        width: 100%;
+        overflow: visible;
+    }
+
+    .navbar .nav-inner {
+        width: 100%;
+        max-width: 100%;
+        margin: 0;
+        padding: 12px 14px 8px;
+
+        display: grid !important;
+
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "brand actions"
+            "links links";
+
+        align-items: center;
+        gap: 12px 8px;
+
+        box-sizing: border-box;
+    }
+
+    /* LOGO */
+    .navbar .brand {
+        grid-area: brand;
+
+        display: flex;
+        align-items: center;
+        gap: 8px;
+
+        min-width: 0;
+        font-size: 1rem;
+        white-space: nowrap;
+    }
+
+    .navbar .brand-icon {
+        flex-shrink: 0;
+        width: 34px;
+        height: 34px;
+    }
+
+    /* THEME + LOGIN + SIGNUP */
+    .navbar .nav-actions {
+        grid-area: actions;
+
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+
+        gap: 6px;
+        min-width: 0;
+        width: auto;
+    }
+
+    .navbar .nav-actions .badge {
+        display: none;
+    }
+
+    .navbar .nav-actions .theme-toggle {
+        width: 34px;
+        height: 34px;
+        flex-shrink: 0;
+        font-size: 0.95rem;
+    }
+
+    .navbar .nav-actions .btn {
+        padding: 7px 9px;
+        font-size: 11px;
+        white-space: nowrap;
+    }
+
+    /* HORIZONTAL SCROLLABLE NAVIGATION */
+    .navbar .nav-links {
+        grid-area: links;
+
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+
+        justify-content: flex-start !important;
+        align-items: center;
+
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+
+        gap: 8px;
+
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+
+        padding: 4px 2px 10px;
+        margin: 0;
+
+        white-space: nowrap;
+
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-x: contain;
+        scroll-snap-type: x proximity;
+
+        scrollbar-width: none;
+    }
+
+    .navbar .nav-links::-webkit-scrollbar {
+        display: none;
+    }
+
+    /* INDIVIDUAL LINKS */
+    .navbar .nav-links .nav-link {
+        display: inline-flex !important;
+
+        flex: 0 0 auto !important;
+        width: auto !important;
+
+        align-items: center;
+        justify-content: center;
+
+        padding: 9px 14px;
+        margin: 0;
+
+        font-size: 13px;
+        line-height: 1.4;
+
+        white-space: nowrap !important;
+
+        border-radius: 11px;
+        scroll-snap-align: start;
+    }
+
+    /* ACTIVE LINK */
+    .navbar .nav-links .nav-link.active {
+        color: #fff !important;
+
+        background: linear-gradient(
+            135deg,
+            #2563eb,
+            #7c3aed
+        ) !important;
+    }
+
+    /* REMOVE OLD HAMBURGER IF PRESENT */
+    .mobile-nav-toggle {
+        display: none !important;
+    }
+}
+
+/* NARROW PHONES */
+@media only screen and (max-width: 380px) {
+
+    .navbar .nav-inner {
+        padding-left: 10px;
+        padding-right: 10px;
+        gap: 10px 5px;
+    }
+
+    .navbar .brand {
+        font-size: 14px;
+    }
+
+    .navbar .nav-actions {
+        gap: 4px;
+    }
+
+    .navbar .nav-actions .btn {
+        padding: 6px 7px;
+        font-size: 10px;
+    }
+
+    .navbar .nav-links .nav-link {
+        padding: 8px 11px;
+        font-size: 12px;
+    }
+}
+
+/* =================================
+   THEME TOGGLE BUTTON
+================================= */
+
+.theme-toggle {
+    outline: none !important;
+    border: none;
+    box-shadow: none !important;
+    -webkit-tap-highlight-color: transparent;
+    appearance: none;
+    cursor: pointer;
+
+    transition:
+        background-color 0.25s ease,
+        color 0.25s ease,
+        transform 0.2s ease;
+}
+
+/* Remove blue outline and glow in every state */
+.theme-toggle:hover,
+.theme-toggle:focus,
+.theme-toggle:focus-visible,
+.theme-toggle:active {
+    outline: none !important;
+    border: none;
+    box-shadow: none !important;
+}
+
+/* Gentle rotation and tiny bounce */
+.theme-toggle.theme-animating {
+    animation: gentleThemeSpin 0.4s ease-in-out;
+}
+
+@keyframes gentleThemeSpin {
+    0% {
+        transform: rotate(0deg) scale(1);
+    }
+
+    50% {
+        transform: rotate(25deg) scale(1.08);
+    }
+
+    100% {
+        transform: rotate(0deg) scale(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .theme-toggle.theme-animating {
+        animation: none;
+    }
+}
