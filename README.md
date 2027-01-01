@@ -1,435 +1,526 @@
 <div align="center">
-  <img src="assets/smartcruit-logo.svg"
-       alt="SmartCruit Logo"
-       width="360" />
-</div>
+  <img src="assets/smartcruit-logo.svg" alt="SmartCruit Logo" width="360" />
 
-<div align="center">
+  **A smarter, structured approach to recruitment management**
 
-### A smarter, structured approach to recruitment management
+  Automated job ingestion · Candidate management · Employer hiring · College/consultant coordination · Interview scheduling
 
-**Automated job ingestion · Candidate management · College/consultant coordination · Fair interview scheduling**
+  [![Python](https://img.shields.io/badge/Python-3.x-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+  [![Django](https://img.shields.io/badge/Django-Backend-092E20?logo=django&logoColor=white)](https://www.djangoproject.com/)
+  [![Database](https://img.shields.io/badge/Database-SQLite-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+  [![License](https://img.shields.io/badge/License-See%20LICENSE-blue)](LICENSE)
 
-[![Python](https://img.shields.io/badge/Python-3.x-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Django](https://img.shields.io/badge/Django-Backend-092E20?logo=django&logoColor=white)](https://www.djangoproject.com/)
-[![Database](https://img.shields.io/badge/Database-SQLite%20%7C%20PostgreSQL%20ready-003B57?logo=postgresql&logoColor=white)](https://www.sqlite.org/)
-[![License](https://img.shields.io/badge/License-See%20LICENSE-blue)](LICENSE)
-
-[Overview](#-overview) · [Features](#-features) · [Architecture](#-system-architecture) · [DFDs](#-data-flow-diagrams) · [ERD](#-entity-relationship-diagram) · [Installation](#-installation-and-setup)
-
+  [Overview](#overview) · [Features](#features) · [Architecture](#system-architecture) · [DFDs](#data-flow-diagrams) · [ERD](#entity-relationship-diagram) · [Installation](#installation-and-setup)
 </div>
 
 ---
 
-## Employer Portal (new)
-
-SmartCruit now includes an employer workspace with separate company registration and login, organisation verification, an employer dashboard, company-owned job postings, applicant review, and shortlist/reject actions. New employer-created jobs are linked to the employer profile. Existing admin-imported and manually created jobs remain unowned and continue to work as before.
-
-Company accounts begin in **Pending Verification**. Administrators can review and approve, reject, suspend, or return an employer account to pending status from **Admin Portal → Employers**. Pending employers can save job drafts; only approved employers can publish open jobs.
-
-Employer routes:
-- `/employer/register/` and `/employer/login/`
-- `/employer/dashboard/`
-- `/employer/jobs/` and `/employer/jobs/create/`
-- `/employer/applications/`
-
-
 ## 📌 Overview
 
-**SmartCruit** is a Django-based recruitment management platform designed to bring job discovery, candidate intake, eligibility checking, interview coordination and recruitment communication into one organized workflow.
+**SmartCruit** is a Django-based recruitment management platform that brings job discovery, job ingestion, candidate intake, eligibility checking, application review, interview coordination and recruitment communication into one organised workflow.
 
-The platform supports multiple operational roles:
+The platform supports four operational roles:
 
-- **Administrator:** manages recruitment operations, job data, imports, eligibility rules, interview slots, candidate decisions and system oversight.
-- **Consultant:** works with an approved account to manage student/candidate records associated with their institution or assigned workflow, including manual entry and bulk import.
-- **Applicant / Student:** explores available opportunities, submits applications and resumes where the workflow permits, and tracks recruitment progress and interview information.
+| Role | Main responsibilities |
+|---|---|
+| Administrator | Manages jobs and imports, consultant/employer approvals, eligibility criteria, interview slots, candidate decisions and reports. |
+| Employer | Registers an organisation, completes verification, creates company-owned job postings and reviews applications for those jobs. |
+| Consultant | Manages college-linked student records, imports student data, maintains consent records and coordinates eligible bulk applications. |
+| Applicant / Student | Explores available opportunities, submits applications and resumes through the applicant workflow, and tracks recruitment progress. |
 
-SmartCruit aims to reduce repetitive administrative work, improve visibility across recruitment stages and apply consistent scheduling rules.
+Consultant-managed student records can exist without an individual Django login account. Applicant accounts are optional at the model level, supporting both self-service applicants and consultant-managed student records.
 
-> **Project status:** Features described below reflect the current documented project scope. Availability can depend on configuration, permissions and the active code branch. This README does not claim that the system is a production-hardened or externally audited recruitment service.
+> **Project status:** This README documents the repository's Django model and route structure and the workflows represented by the application. Feature availability can depend on permissions, configuration and the active branch. It is not a claim of production certification or an independent security audit.
 
 ## ✨ Features
 
 ### 1. Administrator portal
 
-- **Centralized dashboard:** recruitment overview, candidate/application information and operational summaries.
-- **Job management:** manage job advertisements and their associated categories and eligibility requirements.
-- **Multi-format job ingestion:** import job information from supported CSV files, PDF documents and webpage URLs.
-- **Review before publishing:** inspect and correct extracted job information before adding it to the active job catalogue.
-- **Import tracking:** retain import-batch information and processing outcomes.
-- **Duplicate handling:** identify likely duplicate job records during ingestion using configured matching fields.
-- **Eligibility configuration:** define job-specific eligibility requirements used during candidate/application workflows.
-- **Interview-slot management:** create and manage slots with category/job-type restrictions and capacity limits.
-- **Automated scheduling:** allocate eligible applicants to available slots while enforcing configured scheduling constraints.
-- **Candidate review:** inspect applicant details, application status and submitted resume files.
-- **Recruitment decisions:** record selection/rejection outcomes through the administrative workflow.
-- **Email/notification oversight:** inspect notification outcomes and retry failed deliveries where supported.
-- **Operational reporting:** export supported recruitment and interview data to CSV.
+- Central recruitment dashboard and operational summaries.
+- Create, edit, pause, close and manage job postings.
+- Import job information from supported CSV files, PDF documents and webpage URLs.
+- Review extracted job information before confirming imported records.
+- Track job-import batches, imported records and skipped duplicates.
+- Configure job-specific eligibility criteria, including minimum CGPA, maximum backlogs, eligible departments, degrees, graduation years and required skills.
+- Manage interview slots by job category, including timing and capacity.
+- Run automated interview scheduling or manage interview allocations manually.
+- Review applicant details, applications and uploaded resumes.
+- Update application decisions.
+- Review employer verification requests and approve, reject or suspend employer accounts.
+- Review consultant accounts.
+- Retry failed email notifications where supported.
+- Export interview schedules and selected-candidate reports as CSV.
 
-### 2. Consultant portal
+### 2. Employer portal
 
-- **Consultant registration and sign-in:** consultants can create an account and access the consultant workflow.
-- **Administrative approval:** consultant access is subject to the configured approval process.
-- **Consultant dashboard:** access the consultant-facing student/candidate management area.
-- **Student record management:** add and maintain student records through the available manual-entry workflow.
-- **Bulk student import:** import student information from CSV, Excel, PDF, DOCX and webpage URL sources where supported; review parsed records and import outcomes.
-- **Institution directory:** maintain city/state and institution directory data, associate consultant-managed colleges with directory entries, and link student records to colleges.
-- **Student consent records:** record consultant/student consent state, scope, authorization method and related evidence metadata.
-- **Bulk applications:** submit eligible student applications to a selected job through a tracked consultant batch, with successful, skipped and failed counts.
-- **Record maintenance:** review and update imported or manually created student details.
-- **Application coordination:** support the recruitment workflow for eligible student records without requiring every imported record to become a separate login account.
+- Separate employer registration and login.
+- Organisation profile with company and contact information.
+- Verification workflow with pending, approved, rejected and suspended states.
+- Create and manage company-owned job postings.
+- Save job drafts while verification is pending.
+- Publish open jobs subject to employer approval.
+- Review applications associated with the employer's own job postings.
+- Submit shortlist, selection or rejection decisions through the employer workflow.
 
-### 3. Applicant / student experience
+Employer-created job postings are linked to an `EmployerProfile`. Administrator-created or imported jobs can remain unowned.
 
-- **Account-based applicant workflow:** applicants can register and sign in where account-based access is enabled.
-- **Job discovery:** view available job opportunities and relevant job information.
-- **Eligibility-aware recruitment:** job-specific criteria include minimum CGPA, maximum backlogs, eligible departments/degrees/graduation years and required skills.
-- **Resume parsing:** extract resume text and structured profile information, with a parse status for tracking processing.
-- **Application submission:** submit an application and the required candidate information/resume through the supported workflow.
-- **Application tracking:** view the progress/status of submitted applications.
-- **Interview visibility:** view scheduled interview information when an interview has been allocated.
-- **Recruitment notifications:** access relevant status and interview communication where enabled.
+### 3. Consultant portal
 
-### 4. Job ingestion and extraction
+- Consultant registration and sign-in.
+- Administrative approval workflow.
+- Consultant dashboard.
+- Manage consultant-associated college records.
+- Search and select city/institution directory entries.
+- Add, view, edit and manage student records.
+- Import student information from supported CSV, Excel, PDF, DOCX and webpage URL sources.
+- Preview parsed records and review import outcomes before confirmation.
+- Maintain student-consent records, including status, scope, authorisation method, evidence reference and policy version.
+- Submit eligible student records to a selected job through a tracked bulk-application batch.
+- Track successful, skipped and failed bulk-application counts.
 
-SmartCruit is designed to reduce manual re-entry of job advertisements.
+### 4. Applicant / student experience
 
-| Source | Intended workflow |
+- Account-based applicant registration and login where enabled.
+- Browse available job opportunities.
+- Review job information and eligibility requirements.
+- Submit job applications.
+- Upload supported resume formats.
+- Extract resume text and structured profile information where parsing succeeds.
+- Track application status.
+- View interview information when an interview has been scheduled.
+- Receive recruitment-related status and interview communication where enabled.
+
+### 5. Job ingestion and extraction
+
+| Source | Processing purpose |
 |---|---|
-| CSV | Parse structured job rows using the expected import format. |
+| CSV | Parse structured job rows using the supported import format. |
 | PDF | Extract readable text and identify job-related fields. |
 | Webpage URL | Retrieve webpage content and extract supported job information. |
 
-**Import workflow:** source submission → extraction/parsing → validation → duplicate checks → human review/editing → save/publish → import outcome.
+Typical workflow:
 
-Extraction is not guaranteed to work with every website or PDF layout. Website access restrictions, changing page structures, scanned PDFs and inconsistent source data can affect results.
+`Source submission → extraction → field validation → duplicate check → preview/review → confirmation → saved job records`
 
-### 5. Interview scheduling
+Extraction quality depends on source structure, page accessibility, PDF text availability and the consistency of supplied data. Scanned documents and changing webpage layouts may require manual correction.
 
-- Category/job-type-aware slot organization.
-- Configurable slot capacity.
-- Allocation of eligible candidates to available slots.
-- Protection against duplicate or conflicting allocations according to the configured rules.
-- Interview status visibility for the relevant recruitment workflow.
+### 6. Interview scheduling and notifications
 
-Scheduling rules should be treated as application-level business constraints. The exact behavior depends on the active scheduler implementation and database constraints.
-
-### 6. Notifications and communication
-
-- Recruitment-related email notifications.
-- Delivery status tracking where notification logs are enabled.
-- Failure visibility and retry support where implemented.
-- Applicant-facing access to relevant communication/status information.
-
-### 7. User interface
-
-- Responsive web interface.
-- Light/dark theme support.
-- Dashboard-oriented navigation.
-- Interactive tables, filters and status indicators.
-- UI transitions and visual feedback.
+- Interview slots are grouped by job category.
+- Each slot has a start time, end time and capacity.
+- Each application can have at most one associated interview record.
+- Interviews record scheduling mode (`AUTO_BATCH` or `MANUAL`) and interview status.
+- Notification records are associated with applicants and applications.
+- Email records retain type, delivery status, retry count and error information.
 
 ---
 
 ## 🧰 Technology stack
 
-| Layer | Technologies |
+| Layer | Implementation |
 |---|---|
 | Language | Python |
 | Web framework | Django |
-| Backend architecture | Django views, models, forms and service modules |
-| Database | SQLite for local development; PostgreSQL-compatible design/configuration where supported |
-| Frontend | HTML5, CSS3, JavaScript |
-| Data extraction | CSV parsing, PDF text extraction and webpage parsing |
-| Resume handling | Supported document upload and parsing workflow |
-| Notifications | Configured email service / local development fallback |
-| Data exchange | CSV import and export |
+| Backend structure | Django URL routing, views, ORM models and service modules |
+| Database in current settings | SQLite |
+| Frontend | HTML5, CSS3, JavaScript and Django templates |
+| Job extraction | CSV parsing, PDF text extraction and webpage parsing |
+| Student import | CSV, Excel, PDF, DOCX and webpage extraction paths |
+| Resume handling | PDF/DOCX upload and parsing workflow |
+| Email | Django SMTP email backend, configured through environment variables |
+| Data exchange | CSV import and CSV report export |
 
-Refer to [`requirements.txt`](requirements.txt) for the dependency versions used by the repository. The actual deployed database and email provider depend on environment configuration.
+The repository settings supplied for this documentation configure SQLite. PostgreSQL should only be described as an active deployment target after a PostgreSQL configuration and deployment setup have been added and tested.
 
 ---
 
 ## 🏗️ System architecture
 
-SmartCruit follows a conventional Django web-application structure:
-
-1. **Presentation layer:** role-specific pages, forms, dashboards and tables.
-2. **Application layer:** Django views and workflow orchestration.
-3. **Service layer:** focused operations such as extraction, scheduling, resume processing and email delivery.
-4. **Data layer:** Django ORM models and the configured relational database.
-5. **External interfaces:** uploaded documents, source webpages and configured email delivery services.
+SmartCruit follows a **Django monolithic web-application architecture**. The browser communicates with Django URL routes and views. Views enforce authentication, role and ownership rules, coordinate application workflows and use the Django ORM to access the database. Dedicated service modules handle operations such as extraction, parsing, scheduling and email delivery.
 
 ```mermaid
 flowchart TB
-    A[Administrator] --> UI[SmartCruit Web Interface]
-    C[Consultant] --> UI
-    S[Applicant / Student] --> UI
+    subgraph Users["User roles"]
+        ADMIN["Administrator"]
+        EMP["Employer"]
+        CON["Consultant"]
+        APP["Applicant / Student"]
+    end
 
-    UI --> AUTH[Authentication and Role Checks]
-    AUTH --> APP[Django Application Layer]
+    BROWSER["Web browser"]
+    UI["Django templates<br/>HTML · CSS · JavaScript"]
 
-    APP --> JOB[Job and Eligibility Management]
-    APP --> IMP[Import and Extraction Services]
-    APP --> STU[Student and Applicant Management]
-    APP --> SCH[Interview Scheduling Service]
-    APP --> NOT[Notification Service]
-    APP --> REP[Reports and Exports]
+    subgraph Core["Django application"]
+        ROUTER["URL dispatcher"]
+        ACCESS["Authentication, role and ownership checks"]
+        VIEWS["Portal views<br/>Admin · Employer · Consultant · Applicant"]
 
-    IMP --> SRC[(CSV / PDF / Web Sources)]
-    JOB --> DB[(Relational Database)]
-    IMP --> DB
-    STU --> DB
-    SCH --> DB
-    NOT --> DB
-    REP --> DB
+        subgraph SERVICES["Service modules"]
+            JOBEX["Job extraction<br/>CSV · PDF · URL"]
+            STUIMP["Student import extraction"]
+            RESUME["Resume validation and parsing"]
+            SCHEDULE["Eligibility and interview scheduling"]
+            NOTIFY["Email / notification handling"]
+        end
 
-    STU --> FILES[(Resume and Document Storage)]
-    NOT --> MAIL[Configured Email Provider]
+        ORM["Django ORM"]
+    end
+
+    subgraph STORAGE["Persistence"]
+        DB[("Relational database<br/>SQLite in current settings")]
+        MEDIA[("Media storage<br/>Resumes and import files")]
+    end
+
+    subgraph EXT["External inputs and services"]
+        SOURCES["Uploaded files and source webpages"]
+        SMTP["Configured SMTP email provider"]
+    end
+
+    ADMIN --> BROWSER
+    EMP --> BROWSER
+    CON --> BROWSER
+    APP --> BROWSER
+    BROWSER <--> UI
+    UI <--> ROUTER
+    ROUTER --> ACCESS --> VIEWS
+    VIEWS <--> SERVICES
+    VIEWS <--> ORM
+    SERVICES <--> ORM
+    ORM <--> DB
+    VIEWS <--> MEDIA
+    SERVICES <--> MEDIA
+    SOURCES --> JOBEX
+    SOURCES --> STUIMP
+    JOBEX --> ORM
+    STUIMP --> ORM
+    RESUME --> ORM
+    SCHEDULE --> ORM
+    NOTIFY --> SMTP
 ```
+
+### Architecture responsibilities
+
+1. **Presentation layer:** role-specific pages, forms, dashboards, tables and status views.
+2. **Routing and access control:** URL dispatch, authentication, role checks and object-ownership checks.
+3. **Application layer:** portal views coordinate employer, consultant, applicant, job, application and interview workflows.
+4. **Service layer:** extraction, resume parsing, scheduling and email operations.
+5. **Persistence layer:** Django models store user profiles, jobs, applicants, applications, consent, interviews and notifications.
+6. **External interfaces:** uploaded documents, source webpages and the configured email provider.
+
+This is a logical architecture diagram. It does not represent separate microservices or claim that the application is deployed across multiple servers.
 
 ---
 
 ## 🔄 Data Flow Diagrams
 
-The following DFDs describe the logical system workflows. They are maintained in Mermaid so they remain readable, editable and version-controllable directly in GitHub.
+These DFDs describe the main logical movement of information through SmartCruit. They are process/data-flow diagrams, not infrastructure diagrams.
 
-### DFD Level 0 — Context diagram
-
-The entire SmartCruit application is represented as one process interacting with its external entities.
+### DFD Level 0: Context diagram
 
 ```mermaid
 flowchart LR
-    ADMIN[Administrator]
-    CONSULT[Consultant]
-    APPLICANT[Applicant / Student]
-    SOURCES[Job Sources: CSV, PDF, Web]
-    EMAIL[Email Service]
+    ADMIN["Administrator"]
+    EMP["Employer"]
+    CON["Consultant"]
+    APP["Applicant / Student"]
+    SOURCES["External webpages<br/>and uploaded files"]
+    EMAIL["Email provider"]
 
-    SYSTEM((0. SmartCruit Recruitment Management System))
+    SYS(("0. SmartCruit<br/>Recruitment Management System"))
 
-    ADMIN -->|Job data, eligibility rules, slot setup, decisions| SYSTEM
-    SYSTEM -->|Dashboards, import results, reports, candidate data| ADMIN
+    ADMIN -->|"Job data, imports, approvals, criteria, slots and decisions"| SYS
+    SYS -->|"Dashboards, import results, candidate data and reports"| ADMIN
 
-    CONSULT -->|Registration, student data, bulk imports| SYSTEM
-    SYSTEM -->|Approval status, student records, workflow information| CONSULT
+    EMP -->|"Organisation profile, job postings and application decisions"| SYS
+    SYS -->|"Verification status, job and applicant information"| EMP
 
-    APPLICANT -->|Registration, profile, application, resume| SYSTEM
-    SYSTEM -->|Jobs, eligibility-related information, status, interview details| APPLICANT
+    CON -->|"College/student data, imports, consent and bulk-apply requests"| SYS
+    SYS -->|"Import previews, student records and batch outcomes"| CON
 
-    SOURCES -->|Job advertisements and source content| SYSTEM
-    SYSTEM -->|Parsed and validated import results| ADMIN
+    APP -->|"Registration, profile, resume and job application"| SYS
+    SYS -->|"Job listings, application status and interview details"| APP
 
-    SYSTEM -->|Notification requests| EMAIL
-    EMAIL -->|Delivery outcome| SYSTEM
+    SOURCES -->|"Job advertisements and student datasets"| SYS
+    SYS -->|"Notification requests"| EMAIL
+    EMAIL -->|"Delivery outcome"| SYS
 ```
 
-### DFD Level 1 — Major process decomposition
+### DFD Level 1: Major process decomposition
 
 ```mermaid
 flowchart TB
-    ADMIN[Administrator]
-    CONSULT[Consultant]
-    APPLICANT[Applicant / Student]
-    SOURCE[CSV / PDF / Web Sources]
-    EMAIL[Email Service]
+    ADMIN["Administrator"]
+    EMP["Employer"]
+    CON["Consultant"]
+    APP["Applicant / Student"]
+    SRC["Webpages and uploaded files"]
+    MAIL["Email provider"]
 
-    P1((1.0 Authentication and Access Control))
-    P2((2.0 Job Import and Management))
-    P3((3.0 Consultant and Student Management))
-    P4((4.0 Eligibility and Application Processing))
-    P5((5.0 Interview Scheduling))
-    P6((6.0 Decisions and Notifications))
-    P7((7.0 Reporting))
+    P1(("1.0 Identity and<br/>role management"))
+    P2(("2.0 Employer and<br/>job management"))
+    P3(("3.0 Student and<br/>institution management"))
+    P4(("4.0 Eligibility and<br/>application processing"))
+    P5(("5.0 Interview<br/>scheduling"))
+    P6(("6.0 Decisions,<br/>notifications and reports"))
 
-    D1[(D1 Users and Role Profiles)]
-    D2[(D2 Jobs and Categories)]
-    D3[(D3 Import Batches)]
-    D4[(D4 Colleges and Student Records)]
-    D5[(D5 Applications and Eligibility)]
-    D6[(D6 Interview Slots and Interviews)]
-    D7[(D7 Notifications)]
+    D1[("D1 User accounts and profiles")]
+    D2[("D2 Employers, job categories and postings")]
+    D3[("D3 Job import batches")]
+    D4[("D4 Colleges, applicants and student imports")]
+    D5[("D5 Student consent records")]
+    D6[("D6 Applications and bulk application batches")]
+    D7[("D7 Interview slots and interviews")]
+    D8[("D8 Notification records")]
 
-    ADMIN --> P1
-    CONSULT --> P1
-    APPLICANT --> P1
+    ADMIN -->|"Admin login and management actions"| P1
+    EMP -->|"Employer registration / login"| P1
+    CON -->|"Consultant registration / login"| P1
+    APP -->|"Applicant registration / login"| P1
     P1 <--> D1
 
-    ADMIN --> P2
-    SOURCE --> P2
-    P2 --> D2
-    P2 --> D3
-    P2 --> ADMIN
+    ADMIN -->|"Job import and administration"| P2
+    EMP -->|"Company profile and job postings"| P2
+    SRC -->|"Job source content"| P2
+    P2 <--> D2
+    P2 <--> D3
 
-    CONSULT --> P3
+    CON -->|"College, student and import data"| P3
+    SRC -->|"Student source content"| P3
     P3 <--> D1
     P3 <--> D4
+    P3 <--> D5
 
-    APPLICANT --> P4
-    P4 <--> D2
-    P4 <--> D4
-    P4 <--> D5
+    APP -->|"Application and resume"| P4
+    CON -->|"Bulk application request"| P4
+    D2 -->|"Job and eligibility information"| P4
+    D4 -->|"Applicant/student details"| P4
+    D5 -->|"Consent state and scope"| P4
+    P4 <--> D6
+    P4 -->|"Applications for owned jobs"| EMP
 
-    ADMIN --> P5
-    P5 <--> D5
-    P5 <--> D6
+    ADMIN -->|"Slot setup and scheduling request"| P5
+    D6 -->|"Applications eligible for scheduling"| P5
+    P5 <--> D7
 
-    ADMIN --> P6
-    P6 <--> D5
-    P6 <--> D7
-    P6 --> EMAIL
-    EMAIL --> P6
-    P6 --> APPLICANT
-
-    ADMIN --> P7
-    P7 --> D2
-    P7 --> D3
-    P7 --> D4
-    P7 --> D5
-    P7 --> D6
-    P7 --> ADMIN
+    EMP -->|"Employer application decision"| P6
+    ADMIN -->|"Administrative decision / report request"| P6
+    D6 --> P6
+    D7 --> P6
+    P6 <--> D8
+    P6 -->|"Email request"| MAIL
+    MAIL -->|"Delivery outcome"| P6
+    P6 -->|"Recruitment status / interview communication"| APP
+    P6 -->|"Reports and notification outcomes"| ADMIN
 ```
 
-### DFD Level 2 — Job import and validation
+### DFD Level 2: Job ingestion and employer publishing
 
 ```mermaid
-flowchart TD
-    ADMIN[Administrator]
-    SOURCE[CSV / PDF / Webpage URL]
+flowchart TB
+    ADMIN["Administrator"]
+    EMP["Employer"]
+    SOURCE["CSV / PDF / webpage URL"]
 
-    A((2.1 Receive Import Source))
-    B((2.2 Extract Source Content))
-    C((2.3 Parse Job Fields))
-    D((2.4 Validate Required Fields))
-    E((2.5 Check Duplicate Records))
-    F((2.6 Present Staging Preview))
-    G((2.7 Approve and Save Jobs))
-    H((2.8 Record Import Outcome))
+    A(("2.1 Receive source or<br/>job form"))
+    B(("2.2 Extract / parse<br/>job fields"))
+    C(("2.3 Validate and<br/>normalise fields"))
+    D(("2.4 Check duplicates<br/>and prepare preview"))
+    E(("2.5 Review and<br/>confirm job data"))
+    F(("2.6 Apply employer<br/>verification rules"))
+    G(("2.7 Save / update<br/>job posting"))
 
-    JOBS[(Job Records)]
-    BATCH[(Import Batch Records)]
+    DB1[("ImportBatch")]
+    DB2[("JobCategory")]
+    DB3[("JobPosting")]
+    DB4[("EmployerProfile")]
 
-    ADMIN -->|Select source and submit| A
+    ADMIN -->|"Import source / manual job details"| A
+    EMP -->|"Company job details"| A
     SOURCE --> A
-    A --> B
-    B --> C
-    C --> D
-    D -->|Invalid data / validation errors| F
-    D -->|Valid records| E
-    JOBS --> E
-    E -->|New records| F
-    E -->|Duplicates / skipped records| H
-    F -->|Review and edit| ADMIN
-    ADMIN -->|Confirm approved records| G
-    G --> JOBS
-    G --> H
-    H --> BATCH
-    H -->|Import summary| ADMIN
-```
-
-### DFD Level 2 — Consultant student management
-
-```mermaid
-flowchart TD
-    CONSULT[Consultant]
-    ADMIN[Administrator]
-
-    A((3.1 Consultant Registration))
-    B((3.2 Verify Approval Status))
-    C((3.3 Open Consultant Workspace))
-    D((3.4 Enter Student Manually))
-    E((3.5 Upload Student Dataset))
-    F((3.6 Parse and Validate Student Data))
-    G((3.7 Review and Correct Records))
-    H((3.8 Save Student Records))
-
-    USERS[(Users and Consultant Profiles)]
-    COLLEGES[(College Records)]
-    STUDENTS[(Student / Applicant Records)]
-    IMPORTS[(Student Import Batches)]
-
-    CONSULT --> A
-    A --> USERS
-    ADMIN -->|Approve / reject / manage| USERS
-    CONSULT --> B
-    USERS --> B
-    B -->|Approved| C
-    B -->|Pending / rejected| CONSULT
-    C --> D
-    C --> E
-    D --> G
+    A -->|"Import metadata"| DB1
+    A --> B --> C --> D
+    DB3 -->|"Existing jobs for duplicate check"| D
+    D -->|"Preview and validation result"| ADMIN
+    ADMIN -->|"Confirm / edit / discard"| E
+    E -->|"Category lookup"| DB2
     E --> F
-    F --> G
-    COLLEGES --> G
-    G -->|Corrected records| H
-    H --> STUDENTS
-    H --> IMPORTS
-    H --> CONSULT
+    EMP -->|"Employer-owned job request"| F
+    DB4 -->|"Verification status"| F
+    F -->|"Approved publishing state / draft state"| G
+    G --> DB3
+    DB1 -->|"Import counts and status"| ADMIN
+    DB3 -->|"Job catalogue"| EMP
 ```
 
-### DFD Level 2 — Application and interview workflow
+### DFD Level 2: Consultant student management and consent
 
 ```mermaid
-flowchart TD
-    CANDIDATE[Applicant / Student]
-    ADMIN[Administrator]
+flowchart TB
+    CON["Consultant"]
+    ADMIN["Administrator"]
+    SOURCE["CSV / Excel / PDF / DOCX / URL"]
 
-    A((4.1 View Available Jobs))
-    B((4.2 Check Job Eligibility))
-    C((4.3 Submit Application))
-    D((4.4 Validate Application and Resume))
-    E((4.5 Store Application))
-    F((5.1 Find Eligible Candidates))
-    G((5.2 Check Category and Slot Capacity))
-    H((5.3 Allocate Interview Slot))
-    I((6.1 Record Final Decision))
-    J((6.2 Generate Notification))
+    A(("3.1 Register consultant"))
+    B(("3.2 Review consultant<br/>approval status"))
+    C(("3.3 Open consultant<br/>workspace"))
+    D(("3.4 Enter or import<br/>student records"))
+    E(("3.5 Extract, validate<br/>and preview data"))
+    F(("3.6 Confirm and save<br/>student records"))
+    G(("3.7 Associate student<br/>with college"))
+    H(("3.8 Record or update<br/>student consent"))
 
-    JOBS[(Jobs and Eligibility Criteria)]
-    APPS[(Applications)]
-    SLOTS[(Interview Slots and Interviews)]
-    NOTIFY[(Notification Records)]
-    EMAIL[Email Service]
+    U[("User and ConsultantProfile")]
+    CITIES[("City and InstitutionDirectory")]
+    COLLEGE[("College")]
+    STUDENT[("Applicant")]
+    BATCH[("StudentImportBatch")]
+    CONSENT[("StudentConsent")]
 
-    CANDIDATE --> A
-    A --> JOBS
-    A --> B
-    B --> JOBS
-    B -->|Eligible workflow| C
+    CON --> A --> U
+    ADMIN -->|"Approve / reject / suspend"| U
+    CON --> B
+    U --> B
+    B -->|"Approved"| C
+    B -->|"Pending / rejected"| CON
     C --> D
-    D -->|Valid| E
-    E --> APPS
-    D -->|Invalid| CANDIDATE
+    SOURCE --> D
+    D --> E
+    E -->|"Preview / validation feedback"| CON
+    CON -->|"Confirm records"| F
+    F --> STUDENT
+    F --> BATCH
+    CITIES --> G
+    CON -->|"College association"| G
+    G <--> COLLEGE
+    COLLEGE -->|"College reference"| STUDENT
+    CON -->|"Consent status, scope and evidence"| H
+    STUDENT -->|"Applicant reference"| H
+    U -->|"Consultant reference"| H
+    H <--> CONSENT
+    STUDENT -->|"Managed student records"| CON
+    BATCH -->|"Import outcome"| CON
+```
 
-    ADMIN --> F
-    APPS --> F
-    F --> G
-    SLOTS --> G
+### DFD Level 2: Application, eligibility and interview workflow
+
+```mermaid
+flowchart TB
+    APP["Applicant / Student"]
+    CON["Consultant"]
+    EMP["Employer"]
+    ADMIN["Administrator"]
+    EMAIL["Email provider"]
+
+    A(("4.1 Receive individual<br/>or bulk application"))
+    B(("4.2 Check job status,<br/>eligibility and consent"))
+    C(("4.3 Create application<br/>and batch outcome"))
+    D(("4.4 Review application<br/>and update decision"))
+    E(("5.1 Configure interview<br/>slots"))
+    F(("5.2 Allocate eligible<br/>applications"))
+    G(("6.1 Create notification<br/>record"))
+    H(("6.2 Send email and<br/>record delivery result"))
+
+    JOB[("JobPosting and<br/>JobEligibilityCriteria")]
+    STUDENT[("Applicant and<br/>StudentConsent")]
+    APPLICATION[("Application and<br/>BulkApplicationBatch")]
+    INTERVIEW[("InterviewSlot and Interview")]
+    NOTIFICATION[("Notification")]
+
+    APP -->|"Application and resume"| A
+    CON -->|"Bulk application request"| A
+    A --> B
+    JOB -->|"Job status and criteria"| B
+    STUDENT -->|"Student details and consent"| B
+    B -->|"Validation result"| C
+    C <--> APPLICATION
+    C -->|"Application information"| EMP
+
+    EMP -->|"Employer decision"| D
+    ADMIN -->|"Administrative decision"| D
+    APPLICATION --> D
+    D -->|"Updated application status"| APPLICATION
+
+    ADMIN -->|"Slot date, category and capacity"| E
+    E <--> INTERVIEW
+    APPLICATION -->|"Eligible applications"| F
+    INTERVIEW -->|"Available slots"| F
+    F -->|"Interview allocation"| INTERVIEW
+
+    D -->|"Selection / rejection event"| G
+    F -->|"Interview scheduled event"| G
+    G <--> NOTIFICATION
     G --> H
-    H --> SLOTS
-    H --> APPS
-    ADMIN --> I
-    APPS --> I
-    I --> APPS
-    I --> J
-    J --> NOTIFY
-    J --> EMAIL
-    EMAIL -->|Delivery result| NOTIFY
-    NOTIFY --> CANDIDATE
+    H -->|"Email request"| EMAIL
+    EMAIL -->|"Delivery result"| H
+    H -->|"Update delivery status"| NOTIFICATION
+    H -->|"Recruitment communication"| APP
 ```
 
 ---
 
 ## 🗃️ Entity Relationship Diagram
 
-The ERD below follows the model classes and foreign-key relationships currently present in `recruitment/models.py`, including the consultant/student, consent and bulk-application workflows. Django's built-in `User` model is represented as `USER`. Re-check it whenever models or migrations change.
+The ERD follows the model classes and foreign-key relationships in `recruitment/models.py`. Django's built-in `User` model is represented as `USER`. `PK` means primary key and `FK` means foreign key.
 
 ```mermaid
 erDiagram
+    USER ||--o| EMPLOYER_PROFILE : "has"
+    USER ||--o| CONSULTANT_PROFILE : "has"
+    USER o|--o| APPLICANT : "optional account"
+    USER ||--o{ IMPORT_BATCH : "creates"
+
+    EMPLOYER_PROFILE o|--o{ JOB_POSTING : "owns"
+    JOB_CATEGORY ||--o{ JOB_POSTING : "classifies"
+    IMPORT_BATCH o|--o{ JOB_POSTING : "imports"
+    JOB_POSTING ||--o| JOB_ELIGIBILITY_CRITERIA : "defines"
+
+    CONSULTANT_PROFILE ||--o{ COLLEGE : "manages"
+    CITY o|--o{ COLLEGE : "locates"
+    CITY ||--o{ INSTITUTION_DIRECTORY : "contains"
+    INSTITUTION_DIRECTORY o|--o{ COLLEGE : "matches"
+    COLLEGE o|--o{ APPLICANT : "associates"
+
+    CONSULTANT_PROFILE ||--o{ STUDENT_IMPORT_BATCH : "creates"
+    COLLEGE ||--o{ STUDENT_IMPORT_BATCH : "receives"
+
+    APPLICANT ||--o{ STUDENT_CONSENT : "has"
+    CONSULTANT_PROFILE ||--o{ STUDENT_CONSENT : "records"
+
+    CONSULTANT_PROFILE ||--o{ BULK_APPLICATION_BATCH : "submits"
+    JOB_POSTING ||--o{ BULK_APPLICATION_BATCH : "targets"
+    APPLICANT ||--o{ APPLICATION : "submits"
+    JOB_POSTING ||--o{ APPLICATION : "receives"
+    CONSULTANT_PROFILE o|--o{ APPLICATION : "submits for"
+    BULK_APPLICATION_BATCH o|--o{ APPLICATION : "groups"
+
+    JOB_CATEGORY ||--o{ INTERVIEW_SLOT : "groups"
+    APPLICATION ||--o| INTERVIEW : "may have"
+    INTERVIEW_SLOT ||--o{ INTERVIEW : "hosts"
+
+    APPLICANT ||--o{ NOTIFICATION : "receives"
+    APPLICATION ||--o{ NOTIFICATION : "generates"
+
     USER {
         int id PK
         string username
         string email
         string password
+    }
+
+    EMPLOYER_PROFILE {
+        int id PK
+        int user_id FK
+        string company_name
+        string company_website
+        string industry
+        string company_size
+        string contact_name
+        string contact_phone
+        string designation
+        string company_description
+        string verification_status
+        datetime created_at
+        datetime updated_at
     }
 
     CONSULTANT_PROFILE {
@@ -438,6 +529,52 @@ erDiagram
         string organization_name
         string contact_phone
         string status
+        datetime created_at
+    }
+
+    JOB_CATEGORY {
+        int category_id PK
+        string category_name
+        string description
+    }
+
+    IMPORT_BATCH {
+        int batch_id PK
+        int admin_id FK
+        string source_name
+        string source_file
+        string source_url
+        string file_type
+        int records_imported
+        int duplicates_skipped
+        string import_status
+        datetime uploaded_at
+    }
+
+    JOB_POSTING {
+        int job_id PK
+        int category_id FK
+        int batch_id FK
+        int employer_id FK
+        string company_name
+        string job_title
+        text description
+        text qualifications
+        date application_deadline
+        string status
+        datetime created_at
+    }
+
+    JOB_ELIGIBILITY_CRITERIA {
+        int id PK
+        int job_id FK
+        decimal minimum_cgpa
+        int maximum_backlogs
+        json eligible_departments
+        json eligible_degrees
+        json eligible_graduation_years
+        json required_skills
+        datetime updated_at
     }
 
     CITY {
@@ -459,6 +596,8 @@ erDiagram
         int directory_entry_id FK
         string college_name
         string location
+        string external_place_id
+        datetime created_at
     }
 
     APPLICANT {
@@ -466,45 +605,23 @@ erDiagram
         int user_id FK
         int college_id FK
         string name
-        string email UK
+        string email
+        string phone
         string qualification
         string degree
+        string resume_path
+        string resume_mime_type
+        int resume_size_kb
+        json profile_data
+        text parsed_resume_text
+        json parsed_resume_data
+        string resume_parse_status
+        string student_id
+        string department
         int graduation_year
         decimal cgpa
         int backlogs
         json skills
-        json profile_data
-        string resume_path
-        string resume_parse_status
-    }
-
-    JOBCATEGORY {
-        int category_id PK
-        string category_name UK
-        string description
-    }
-
-    IMPORT_BATCH {
-        int batch_id PK
-        int admin_id FK
-        string source_name
-        string source_url
-        string file_type
-        int records_imported
-        int duplicates_skipped
-        string import_status
-    }
-
-    JOB_POSTING {
-        int job_id PK
-        int category_id FK
-        int batch_id FK
-        string company_name
-        string job_title
-        string description
-        string qualifications
-        date application_deadline
-        string status
     }
 
     STUDENT_IMPORT_BATCH {
@@ -512,11 +629,14 @@ erDiagram
         int consultant_id FK
         int college_id FK
         string source_name
+        string source_file
+        string source_url
         string file_type
         int records_imported
         int duplicates_skipped
         int failed_records
         string import_status
+        datetime uploaded_at
     }
 
     STUDENT_CONSENT {
@@ -526,21 +646,11 @@ erDiagram
         string status
         string authorization_method
         string evidence_reference
-        string consent_scope
+        text consent_scope
         string policy_version
         datetime granted_at
         datetime revoked_at
-    }
-
-    JOB_ELIGIBILITY_CRITERIA {
-        int id PK
-        int job_id FK
-        decimal minimum_cgpa
-        int maximum_backlogs
-        json eligible_departments
-        json eligible_degrees
-        json eligible_graduation_years
-        json required_skills
+        datetime created_at
     }
 
     BULK_APPLICATION_BATCH {
@@ -552,6 +662,8 @@ erDiagram
         int skipped
         int failed
         string status
+        datetime created_at
+        datetime completed_at
     }
 
     APPLICATION {
@@ -562,6 +674,7 @@ erDiagram
         int bulk_batch_id FK
         datetime applied_at
         string application_status
+        datetime status_updated_at
         string submission_source
     }
 
@@ -591,103 +704,81 @@ erDiagram
         string email_subject
         string email_status
         int retry_count
-        string error_message
+        text error_message
         datetime sent_at
     }
-
-    USER ||--o| CONSULTANT_PROFILE : owns
-    USER o|--o| APPLICANT : account_for
-    USER ||--o{ IMPORT_BATCH : creates
-
-    CONSULTANT_PROFILE ||--o{ COLLEGE : manages
-    CITY ||--o{ INSTITUTION_DIRECTORY : contains
-    CITY o|--o{ COLLEGE : locates
-    INSTITUTION_DIRECTORY o|--o{ COLLEGE : matches
-    COLLEGE o|--o{ APPLICANT : associated_with
-
-    CONSULTANT_PROFILE ||--o{ STUDENT_IMPORT_BATCH : creates
-    COLLEGE ||--o{ STUDENT_IMPORT_BATCH : receives
-
-    CONSULTANT_PROFILE ||--o{ STUDENT_CONSENT : manages
-    APPLICANT ||--o{ STUDENT_CONSENT : grants
-
-    IMPORT_BATCH o|--o{ JOB_POSTING : imports
-    JOBCATEGORY ||--o{ JOB_POSTING : classifies
-    JOB_POSTING ||--o| JOB_ELIGIBILITY_CRITERIA : defines
-
-    CONSULTANT_PROFILE ||--o{ BULK_APPLICATION_BATCH : submits
-    JOB_POSTING ||--o{ BULK_APPLICATION_BATCH : receives
-
-    APPLICANT ||--o{ APPLICATION : submits
-    JOB_POSTING ||--o{ APPLICATION : receives
-    CONSULTANT_PROFILE o|--o{ APPLICATION : submits_for
-    BULK_APPLICATION_BATCH o|--o{ APPLICATION : groups
-
-    JOBCATEGORY ||--o{ INTERVIEW_SLOT : restricts
-    APPLICATION ||--o| INTERVIEW : may_have
-    INTERVIEW_SLOT ||--o{ INTERVIEW : hosts
-
-    APPLICANT ||--o{ NOTIFICATION : receives
-    APPLICATION ||--o{ NOTIFICATION : triggers
-
 ```
 
 ### Main entity responsibilities
 
 | Entity | Responsibility |
 |---|---|
-| User | Authentication identity and account credentials. |
-| ConsultantProfile | Consultant-specific information and approval state. |
-| College | Institution master data and associations. |
-| Applicant | Candidate/student profile used by recruitment workflows. |
-| JobCategory | Groups jobs and supports category-aware scheduling. |
-| Job | Stores recruitment opportunity details. |
-| ImportBatch | Tracks administrator job-import operations. |
-| StudentImportBatch | Tracks consultant student-import operations. |
-| JobEligibilityCriteria | Stores job-specific eligibility requirements. |
-| StudentConsent | Records a consultant's consent relationship with a student, including status, scope and evidence metadata. |
-| City / InstitutionDirectory | Maintains city/state and institution reference data. |
-| BulkApplicationBatch | Tracks consultant-led bulk applications to a job, including successful, skipped and failed totals. |
-| InterviewSlot | Defines interview timing, category and capacity. |
-| Interview | Connects a candidate/application workflow to an interview slot. |
-| Notification | Tracks recruitment communication and delivery status. |
+| `User` | Django authentication identity and account credentials. |
+| `EmployerProfile` | Employer organisation, contact details and verification state. |
+| `ConsultantProfile` | Consultant organisation details and approval state. |
+| `JobCategory` | Job grouping and category-aware interview scheduling. |
+| `ImportBatch` | Administrator job-import source and processing outcome. |
+| `JobPosting` | Job details, category, optional employer owner and optional import batch. |
+| `JobEligibilityCriteria` | Job-specific academic and skill requirements. |
+| `City` / `InstitutionDirectory` | City and institution reference data. |
+| `College` | Consultant-managed college record and directory association. |
+| `Applicant` | Central candidate/student profile and resume information. |
+| `StudentImportBatch` | Consultant student-import source and processing outcome. |
+| `StudentConsent` | Consultant/student consent status, scope and evidence metadata. |
+| `BulkApplicationBatch` | Consultant-led applications to a job and aggregate processing counts. |
+| `Application` | Applicant-to-job application, status and submission source. |
+| `InterviewSlot` / `Interview` | Interview timing, capacity and application allocation. |
+| `Notification` | Recruitment email type, delivery state and retry information. |
 
-**Schema note:** This diagram documents model-level relationships, not every field or database index. `Applicant.user`, `Applicant.college`, `JobPosting.batch`, `College.city`, `College.directory_entry`, `Application.submitted_by_consultant` and `Application.bulk_batch` are nullable/optional in the current model. `Application` is unique by `(applicant, job)`; `Interview.application` is one-to-one; `JobEligibilityCriteria.job` is one-to-one; and student consent is unique by `(applicant, consultant)`. Django's generated migrations remain authoritative.
+### Relationship and constraint notes
+
+- `EmployerProfile.user` and `ConsultantProfile.user` are one-to-one relationships with Django `User`.
+- `Applicant.user` is optional and one-to-one. Consultant-managed student records do not require a login account.
+- `JobPosting.employer` is optional, allowing administrator-created/imported jobs without an employer owner.
+- `JobPosting.batch` is optional, allowing manually created jobs as well as imported jobs.
+- `JobEligibilityCriteria.job` is one-to-one with `JobPosting`.
+- `StudentConsent` is unique for each applicant-consultant pair.
+- `Application` is unique for each applicant-job pair.
+- `Interview.application` is one-to-one, so an application can have at most one interview record.
+- `College.city`, `College.directory_entry`, `Applicant.college`, `Application.submitted_by_consultant` and `Application.bulk_batch` are optional relationships.
+- `JobPosting.category`, `College.consultant`, `StudentImportBatch.consultant` and `StudentImportBatch.college` are required relationships.
+
+The ERD documents model-level relationships. Django model definitions and generated migrations remain authoritative if the schema changes.
 
 ---
 
 ## 📁 Project structure
-
-The repository is organized around a Django project and its recruitment application. The exact files can evolve; use the repository tree as the source of truth.
 
 ```text
 SmartCruit/
 ├── config/
 │   ├── settings.py
 │   ├── urls.py
+│   ├── asgi.py
 │   └── wsgi.py
-├── data/
 ├── recruitment/
 │   ├── migrations/
 │   ├── services/
 │   │   ├── extractor.py
+│   │   ├── student_import_extractor.py
+│   │   ├── resume_parser.py
 │   │   ├── scheduler.py
 │   │   └── email_service.py
+│   ├── templates/
+│   ├── static/
 │   ├── models.py
 │   ├── views.py
-│   ├── urls.py
-│   ├── templates/
-│   └── static/
-├── resume_parser_tests/
-├── resumes/
-├── DFD&ERD.html
-├── server_guide.html
+│   └── urls.py
+├── assets/
+│   └── smartcruit-logo.svg
 ├── manage.py
 ├── requirements.txt
+├── .env.example
+├── .gitignore
 └── README.md
 ```
 
-Some service filenames and folders above describe the documented architecture; check the current branch if a module has been renamed or reorganized.
+This is a high-level tree. Template and service subdirectories can change as the application evolves.
 
 ---
 
@@ -695,7 +786,7 @@ Some service filenames and folders above describe the documented architecture; c
 
 ### Prerequisites
 
-- Python 3.x
+- Python 3.x compatible with `requirements.txt`
 - pip
 - Git
 - A terminal or command prompt
@@ -709,21 +800,21 @@ cd SmartCruit
 
 ### 2. Create and activate a virtual environment
 
-**Windows (PowerShell):**
+**Windows PowerShell**
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 ```
 
-**Windows (Command Prompt):**
+**Windows Command Prompt**
 
 ```bat
 python -m venv .venv
-.venv\Scripts\activate
+.\.venv\Scripts\activate.bat
 ```
 
-**Linux / macOS:**
+**Linux / macOS**
 
 ```bash
 python3 -m venv .venv
@@ -739,9 +830,19 @@ pip install -r requirements.txt
 
 ### 4. Configure environment variables
 
-If the project uses an external email provider or other credentials, configure them through environment variables or the project's supported local configuration method.
+Create a `.env` file in the project root. The current settings read the following values:
 
-Do not commit API keys, passwords, production credentials, private resumes or populated environment files to Git.
+```env
+DJANGO_SECRET_KEY=replace-with-a-long-random-secret
+DJANGO_DEBUG=True
+DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
+
+EMAIL_HOST_USER=
+EMAIL_HOST_PASSWORD=
+DEFAULT_FROM_EMAIL=
+```
+
+Do not commit real secrets, populated `.env` files, production credentials or private candidate documents.
 
 ### 5. Apply database migrations
 
@@ -755,95 +856,88 @@ python manage.py migrate
 python manage.py createsuperuser
 ```
 
-Use the application's configured administrator interface for recruitment operations. Django's built-in admin site may also be available for maintenance, depending on project configuration.
-
 ### 7. Start the development server
 
 ```bash
 python manage.py runserver
 ```
 
-Open:
-
-```text
-http://127.0.0.1:8000/
-```
-
-> If setup fails, check the installed Python version, dependency compatibility, environment variables and migration state. For project-specific server instructions, see [`server_guide.html`](server_guide.html).
+Open `http://127.0.0.1:8000/` in your browser.
 
 ---
 
-## 🧪 Testing
+## 🧪 Testing and maintenance
 
-Run the Django system checks:
+Run Django's system checks:
 
 ```bash
 python manage.py check
 ```
 
-Run the project's test suite:
+Run the automated test suite:
 
 ```bash
 python manage.py test
 ```
 
-If standalone resume-parser tests are part of the current branch, run:
+Create and apply migrations after model changes:
 
 ```bash
-python test_resume_parser.py
+python manage.py makemigrations
+python manage.py migrate
 ```
 
-Use test files and fixtures that do not contain real candidate personal information.
+Before a release, test role permissions, employer ownership checks, consultant-to-student access, consent enforcement, file uploads, import limits, application uniqueness, interview capacity and notification failure handling.
 
 ---
 
 ## 🔐 Security and responsible use
 
-Recruitment systems handle personal information. A deployment should therefore:
+SmartCruit handles personal information, academic details, resumes and recruitment decisions. These records should be treated as sensitive.
 
-- Keep `SECRET_KEY`, email credentials and API tokens outside source control.
-- Use HTTPS in production.
-- Set `DEBUG = False` in production.
-- Configure `ALLOWED_HOSTS` and trusted origins correctly.
-- Enforce server-side authentication, authorization and role checks.
-- Validate file type, file size and uploaded content; do not trust file extensions alone.
-- Restrict access to resumes and candidate records.
-- Apply appropriate retention and deletion policies to candidate data.
-- Use secure production storage for uploaded documents.
-- Configure CSRF protection and secure cookies.
-- Review scraping permissions, website terms and applicable privacy requirements.
-- Use a production-ready database and reliable background task infrastructure where required.
+- Keep `SECRET_KEY`, email credentials and other secrets outside source control.
+- Use HTTPS in deployment and configure secure session and CSRF cookies.
+- Set `DEBUG=False` and configure `ALLOWED_HOSTS` correctly in production.
+- Keep Django and third-party dependencies patched.
+- Enforce authentication, role permissions and object-ownership checks on the server.
+- Validate uploaded file type, content and size; do not trust filenames or browser-provided MIME types alone.
+- Protect URL-based extraction against SSRF, including redirects and private/loopback destinations.
+- Apply resource limits to uploaded and parsed documents.
+- Neutralise spreadsheet formula content in CSV exports.
+- Rate-limit authentication and other abuse-sensitive endpoints.
+- Store resumes and import files in access-controlled storage.
+- Enforce consent scope before consultant-led applications.
+- Avoid logging passwords, tokens, full resumes or unnecessary personal information.
+- Review the official Django deployment checklist before exposing the application publicly.
 
-The development setup is not automatically production-ready simply because it runs successfully on localhost.
+Security work is ongoing. The presence of a security-related feature does not prove that every attack path has been eliminated.
 
 ---
 
 ## 🛣️ Potential future improvements
 
-The following are possible extensions, not claims about existing functionality:
+These are possible extensions, not claims about existing functionality:
 
-- Dedicated background workers and a task queue for imports, parsing and email.
-- Audit trails for administrative and consultant actions.
-- More robust duplicate detection and import error recovery.
-- Calendar integration and interview rescheduling workflows.
-- Advanced candidate/job matching and explainable eligibility results.
-- Automated integration and end-to-end test coverage.
-- Deployment automation, monitoring and structured logging.
-- Fine-grained permissions and configurable data-retention policies.
+- Production deployment configuration and PostgreSQL migration/validation.
+- Stronger audit history for consent changes and recruitment decisions.
+- Background task processing for large imports, resume parsing and email delivery.
+- More comprehensive automated tests, including permission, upload, SSRF and scheduling edge cases.
+- Monitoring, structured logging and operational alerting.
+- Employer analytics and richer candidate pipeline reporting.
+- Improved extraction quality and support for additional document layouts.
+- Accessibility and usability testing across devices.
 
 ---
 
 ## 🤝 Contributing
 
-Contributions, bug reports and suggestions are welcome.
-
 1. Fork the repository.
 2. Create a focused feature branch.
 3. Make and test your changes.
-4. Keep documentation and diagrams synchronized with code changes.
+4. Keep documentation and diagrams synchronised with code changes.
 5. Submit a pull request describing the change and its verification.
 
-For substantial changes, open an issue first so the proposed direction can be discussed.
+For substantial changes, open an issue first to discuss the proposed direction.
 
 ---
 
@@ -855,8 +949,9 @@ See the [`LICENSE`](LICENSE) file for the applicable license and usage terms.
 
 <div align="center">
 
-**SmartCruit**  
-*Making recruitment workflows more organized, transparent and manageable.*
+**SmartCruit**
+
+*Making recruitment workflows more organised, transparent and manageable.*
 
 [Back to top](#smartcruit)
 
