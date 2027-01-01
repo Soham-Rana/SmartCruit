@@ -81,5 +81,5 @@ urlpatterns = [
     path('consultant/bulk-apply/',views.consultant_bulk_apply,name='consultant_bulk_apply'),
     path('consultant/bulk-apply/confirm/',views.consultant_bulk_apply_confirm,name='consultant_bulk_apply_confirm'),
     path('consultant/cities/search/',views.search_cities,name='search_cities'),
-    path('consultant/colleges/by-city/<int:city_id>/',views.get_colleges_by_city,name='get_colleges_by_city'),
+    path('consultant/colleges/by-city/<str:city_id>/',views.get_colleges_by_city,name='get_colleges_by_city'),
 ]

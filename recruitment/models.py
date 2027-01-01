@@ -275,7 +275,16 @@ class College(models.Model):
 
     college_name = models.CharField(max_length=200)
 
-    location = models.CharField(max_length=200)
+    location = models.CharField(max_length=500)
+
+    # OpenStreetMap object identifier (for example, node:12345).
+    # Nullable so existing records remain valid.
+    external_place_id = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        db_index=True,
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
 

@@ -64,6 +64,7 @@ from .services.student_import_extractor import (
     extract_student_records,
 )
 import re
+import requests
 
 import logging
 
@@ -2524,64 +2525,54 @@ def consultant_colleges(request):
 
 @consultant_required
 def consultant_add_college(request):
+    """Add a consultant-owned college selected from worldwide OSM search."""
     consultant = request.user.consultant_profile
 
     if request.method == 'POST':
-        city_id = request.POST.get('city')
-        institution_id = request.POST.get('college_name')
+        city_name = request.POST.get('city_name', '').strip()
+        city_lat = request.POST.get('city_lat', '').strip()
+        city_lon = request.POST.get('city_lon', '').strip()
+        institution_id = request.POST.get('college_name', '').strip()
+        college_name = request.POST.get('college_label', '').strip()
+        location = request.POST.get('college_location', '').strip()
 
-        if not city_id or not institution_id:
-            messages.error(
-                request,
-                "Please select both a city and a college."
-            )
+        if not all([city_name, city_lat, city_lon, institution_id, college_name, location]):
+            messages.error(request, 'Please select both a city and an institution from the search suggestions.')
             return redirect('consultant_add_college')
 
-        city = get_object_or_404(City, id=city_id)
+        try:
+            latitude = float(city_lat)
+            longitude = float(city_lon)
+            if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+                raise ValueError('Coordinates out of range')
+        except (TypeError, ValueError):
+            messages.error(request, 'The selected city location is invalid. Please select it again.')
+            return redirect('consultant_add_college')
 
-        institution = get_object_or_404(
-            InstitutionDirectory,
-            id=institution_id,
-            city=city
-        )
+        # The OSM object ID is the stable external identifier. Names and
+        # addresses are supplied from the OSM-backed search result and shown
+        # with OpenStreetMap attribution in the form.
+        duplicate = College.objects.filter(consultant=consultant).filter(
+            Q(external_place_id=institution_id)
+            | Q(college_name__iexact=college_name, location__iexact=location)
+        ).exists()
 
-        college_name = institution.college_name
-        location = f"{city.city_name}, {city.state_name}"
-
-        if College.objects.filter(
-            consultant=consultant,
-            college_name__iexact=college_name,
-        ).exists():
-            messages.error(
-                request,
-                "You have already added a college with this name."
-            )
-
+        if duplicate:
+            messages.error(request, 'You have already added this institution.')
         else:
             College.objects.create(
                 consultant=consultant,
-                college_name=college_name,
-                location=location,
-                city=city,
-                directory_entry=institution,
+                college_name=college_name[:200],
+                location=location[:500],
+                external_place_id=institution_id[:255],
             )
-
-            messages.success(
-                request,
-                f"{college_name} was added successfully."
-            )
-
+            messages.success(request, f'{college_name} was added successfully.')
             return redirect('consultant_colleges')
-
-    cities = City.objects.all()
 
     return render(
         request,
         'recruitment/consultant/add_college.html',
-        {
-            'portal': 'consultant',
-            'cities': cities,
-        }
+        {'portal': 'consultant'},
     )
 
 
@@ -4066,51 +4057,135 @@ def consultant_bulk_apply_confirm(request):
         }
     )
 
+def _photon_search(params):
+    """Query the Photon geocoder, which indexes OpenStreetMap data."""
+    response = requests.get(
+        'https://photon.komoot.io/api/',
+        params=params,
+        headers={'User-Agent': 'SmartCruit/1.0 (recruitment college search)'},
+        timeout=8,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
 @consultant_required
 def search_cities(request):
+    """Worldwide city autocomplete using the OpenStreetMap-based Photon API."""
     query = request.GET.get('q', '').strip()
-
     if len(query) < 2:
         return JsonResponse({'cities': []})
 
-    cities = City.objects.filter(
-        Q(city_name__icontains=query) |
-        Q(state_name__icontains=query)
-    ).order_by('city_name', 'state_name')[:20]
+    try:
+        data = _photon_search({'q': query, 'layer': 'city', 'limit': 8, 'lang': 'en'})
+    except requests.RequestException as exc:
+        logging.getLogger(__name__).warning('Photon city search failed: %s', exc)
+        return JsonResponse({'error': 'Worldwide city search is temporarily unavailable.'}, status=502)
 
-    return JsonResponse({
-        'cities': [
-            {
-                'id': city.id,
-                'city_name': city.city_name,
-                'state_name': city.state_name,
-                'label': f"{city.city_name}, {city.state_name}"
-            }
-            for city in cities
-        ]
-    })
+    cities = []
+    for feature in data.get('features', []):
+        props = feature.get('properties', {})
+        coords = feature.get('geometry', {}).get('coordinates', [])
+        if len(coords) < 2 or not props.get('name'):
+            continue
+        label_parts = [props.get('name'), props.get('state'), props.get('country')]
+        label = ', '.join(dict.fromkeys(part for part in label_parts if part))
+        cities.append({
+            'id': f"{props.get('osm_type', '')}:{props.get('osm_id', '')}",
+            'label': label,
+            'lat': coords[1],
+            'lon': coords[0],
+        })
+    return JsonResponse({'cities': cities})
 
 
 @consultant_required
 def get_colleges_by_city(request, city_id):
+    """Search education-related places near the selected city worldwide."""
     query = request.GET.get('q', '').strip()
+    city_name = request.GET.get('city', '').strip()
+    try:
+        latitude = float(request.GET.get('lat', ''))
+        longitude = float(request.GET.get('lon', ''))
+        if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+            raise ValueError
+    except (TypeError, ValueError):
+        return JsonResponse({'colleges': [], 'error': 'Select a valid city first.'}, status=400)
 
-    institutions = InstitutionDirectory.objects.filter(
-        city_id=city_id
-    )
+    if len(query) < 2:
+        return JsonResponse({'colleges': []})
 
-    if query:
-        institutions = institutions.filter(
-            college_name__icontains=query
+    try:
+        data = _photon_search({
+            'q': f'{query} {city_name}',
+            'lat': latitude,
+            'lon': longitude,
+            'zoom': 13,
+            'limit': 12,
+            'lang': 'en',
+        })
+    except requests.RequestException as exc:
+        logging.getLogger(__name__).warning('Photon institution search failed: %s', exc)
+        return JsonResponse({'error': 'Institution search is temporarily unavailable.'}, status=502)
+
+    # Photon uses the selected coordinates as a ranking bias, not a strict
+    # geographic boundary. Enforce the selected city using the locality fields
+    # returned with each result so nearby towns are not mixed into the list.
+    selected_city = city_name.split(',', 1)[0].strip().casefold()
+    city_aliases = {selected_city}
+    if selected_city in {'medinipur', 'midnapore'}:
+        city_aliases.update({'medinipur', 'midnapore'})
+
+    colleges = []
+    seen = set()
+    education_values = {'college', 'university', 'school', 'faculty', 'research_institute'}
+    for feature in data.get('features', []):
+        props = feature.get('properties', {})
+        name = props.get('name', '').strip()
+        osm_type = props.get('osm_type', '')
+        osm_id = props.get('osm_id', '')
+        osm_key = props.get('osm_key', '')
+        osm_value = props.get('osm_value', '')
+
+        # Do not treat the district as the city. For example, Panskura and
+        # Midnapore are both in Purba/Paschim Medinipur district areas, but
+        # they are different localities and must remain separate selections.
+        result_city = (
+            props.get('city') or props.get('town') or props.get('village')
+            or props.get('municipality') or props.get('locality') or ''
+        ).strip().casefold()
+        if not result_city or result_city not in city_aliases:
+            continue
+
+        # Keep known education features. Some OSM institutions are tagged as
+        # landuse=education or building=university rather than amenity=college.
+        is_education = (
+            (osm_key == 'amenity' and osm_value in education_values)
+            or (osm_key == 'building' and osm_value in education_values)
+            or (osm_key == 'landuse' and osm_value == 'education')
+            or (osm_key == 'office' and osm_value == 'educational_institution')
         )
+        if not name or not osm_type or not osm_id or not is_education:
+            continue
 
-    institutions = institutions.order_by(
-        'college_name'
-    )[:50]
+        external_id = f'{osm_type}:{osm_id}'
+        if external_id in seen:
+            continue
+        seen.add(external_id)
 
-    return JsonResponse({
-        'colleges': list(
-            institutions.values('id', 'college_name')
-        )
-    })
+        address_parts = [
+            props.get('street'), props.get('housenumber'), props.get('district'),
+            props.get('city'), props.get('state'), props.get('country'),
+        ]
+        address = ', '.join(dict.fromkeys(part for part in address_parts if part))
+        if not address:
+            address = ', '.join(part for part in [city_name, props.get('country')] if part)
 
+        colleges.append({
+            'id': external_id,
+            'college_name': name,
+            'location': address,
+        })
+
+    return JsonResponse({'colleges': colleges})
+    

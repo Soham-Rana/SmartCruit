@@ -159,3 +159,4 @@ DEFAULT_FROM_EMAIL = os.environ.get(
 
 # SMTP connection timeout in seconds.
 EMAIL_TIMEOUT = 20
+
