@@ -1,7 +1,3 @@
-"""SmartCruit views: Consultant-Portal features merged with main applicant features.
-
-"""
-
 import csv
 import mimetypes
 import os
@@ -34,6 +30,7 @@ from .models import (
     Interview,
     Notification,
     ConsultantProfile,
+    EmployerProfile,
     College,
     BulkApplicationBatch,
     StudentImportBatch,
@@ -67,6 +64,11 @@ from .services.student_import_extractor import (
     extract_student_records,
 )
 import re
+
+import logging
+
+from django.core.mail import send_mail
+from django.conf import settings
 
 ALLOWED_RESUME_EXTS = {'.pdf', '.docx'}
 MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
@@ -454,6 +456,462 @@ def consultant_login(request):
         'recruitment/consultant/login.html',
         {'portal': 'consultant'},
     )
+
+
+# ============================================================
+# EMPLOYER PORTAL
+# ============================================================
+
+def employer_register(request):
+    if request.user.is_authenticated:
+        if hasattr(request.user, 'employer_profile'):
+            return redirect('employer_dashboard')
+        messages.error(request, 'Please log out before creating an Employer account.')
+        return redirect('home')
+
+    if request.method == 'POST':
+        company_name = request.POST.get('company_name', '').strip()
+        contact_name = request.POST.get('contact_name', '').strip()
+        phone = request.POST.get('phone', '').strip()
+        email = request.POST.get('email', '').strip().lower()
+        password = request.POST.get('password', '')
+        website = request.POST.get('website', '').strip()
+        industry = request.POST.get('industry', '').strip()
+        designation = request.POST.get('designation', '').strip()
+
+        if not all([company_name, contact_name, phone, email, password]):
+            messages.error(request, 'Complete all required fields.')
+        elif User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).exists():
+            messages.error(request, 'An account with this email already exists.')
+        elif len(password) < 8:
+            messages.error(request, 'Password must contain at least 8 characters.')
+        else:
+            try:
+                validate_password(password)
+                with transaction.atomic():
+                    user = User.objects.create_user(
+                        username=email, email=email, password=password,
+                        first_name=contact_name
+                    )
+                    EmployerProfile.objects.create(
+                        user=user, company_name=company_name,
+                        contact_name=contact_name, contact_phone=phone,
+                        company_website=website, industry=industry,
+                        designation=designation
+                    )
+                messages.success(request, 'Employer account created. Your company profile is awaiting verification.')
+                return redirect('employer_login')
+            except ValidationError as exc:
+                for error in exc.messages:
+                    messages.error(request, error)
+
+    return render(request, 'recruitment/employer/register.html', {'portal': 'employer'})
+
+
+def employer_login(request):
+    if request.user.is_authenticated and hasattr(request.user, 'employer_profile'):
+        return redirect('employer_dashboard')
+    if request.method == 'POST':
+        email = request.POST.get('email', '').strip().lower()
+        password = request.POST.get('password', '')
+        user_obj = User.objects.filter(email__iexact=email).first() or User.objects.filter(username__iexact=email).first()
+        user = authenticate(request, username=user_obj.username, password=password) if user_obj else None
+        if user and hasattr(user, 'employer_profile'):
+            login(request, user)
+            messages.success(request, f"Welcome, {user.employer_profile.company_name}.")
+            return redirect('employer_dashboard')
+        messages.error(request, 'Invalid Employer credentials. Use an Employer account.')
+    return render(request, 'recruitment/employer/login.html', {'portal': 'employer'})
+
+
+def employer_required(view_func):
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            messages.error(request, 'Please sign in to access the Employer Portal.')
+            return redirect('employer_login')
+        if not hasattr(request.user, 'employer_profile'):
+            messages.error(request, 'Employer account access is required.')
+            return redirect('home')
+        if request.user.employer_profile.verification_status == 'SUSPENDED':
+            messages.error(request, 'This Employer account is suspended. Contact SmartCruit support.')
+            return redirect('home')
+        return view_func(request, *args, **kwargs)
+    return _wrapped
+
+
+@employer_required
+def employer_dashboard(request):
+    employer = request.user.employer_profile
+    jobs = JobPosting.objects.filter(employer=employer).select_related('category').order_by('-created_at')
+    applications = Application.objects.filter(job__employer=employer).select_related('job', 'applicant').order_by('-applied_at')
+    context = {
+        'portal': 'employer', 'employer': employer, 'jobs': jobs[:8],
+        'total_jobs': jobs.count(), 'open_jobs': jobs.filter(status='OPEN').count(),
+        'total_applications': applications.count(),
+        'pending_applications': applications.filter(application_status='APPLIED').count(),
+        'recent_applications': applications[:8],
+    }
+    return render(request, 'recruitment/employer/dashboard.html', context)
+
+
+@employer_required
+def employer_job_create(request):
+    employer = request.user.employer_profile
+    form_data = None
+    if request.method == 'POST':
+        title = request.POST.get('job_title', '').strip()
+        category_raw = request.POST.get('category', '').strip()
+        category = JobCategory.objects.filter(pk=int(category_raw)).first() if category_raw.isdigit() else None
+        description = request.POST.get('description', '').strip()
+        qualifications = request.POST.get('qualifications', '').strip()
+        deadline_raw = request.POST.get('application_deadline', '').strip()
+        status = request.POST.get('status', 'DRAFT_PREVIEW')
+        errors = []
+        if not title:
+            errors.append('Job title is required.')
+        if not category:
+            errors.append('Select a valid job category.')
+        if not description:
+            errors.append('Job description is required.')
+        try:
+            deadline = date.fromisoformat(deadline_raw)
+            if deadline < timezone.localdate():
+                errors.append('Application deadline cannot be in the past.')
+        except (ValueError, TypeError):
+            deadline = None
+            errors.append('Enter a valid application deadline.')
+        if status not in ('DRAFT_PREVIEW', 'OPEN'):
+            errors.append('Invalid job status.')
+        if status == 'OPEN' and employer.verification_status != 'APPROVED':
+            errors.append('Your company must be verified before publishing jobs.')
+
+        minimum_cgpa_raw = request.POST.get('minimum_cgpa', '').strip()
+        maximum_backlogs_raw = request.POST.get('maximum_backlogs', '').strip()
+        try:
+            minimum_cgpa = Decimal(minimum_cgpa_raw) if minimum_cgpa_raw else None
+            if minimum_cgpa is not None and not Decimal('0') <= minimum_cgpa <= Decimal('10'):
+                errors.append('Minimum CGPA must be between 0 and 10.')
+        except (InvalidOperation, ValueError):
+            minimum_cgpa = None
+            errors.append('Enter a valid minimum CGPA.')
+        try:
+            maximum_backlogs = int(maximum_backlogs_raw) if maximum_backlogs_raw else None
+            if maximum_backlogs is not None and maximum_backlogs < 0:
+                errors.append('Maximum backlogs cannot be negative.')
+        except ValueError:
+            maximum_backlogs = None
+            errors.append('Maximum backlogs must be a whole number.')
+        graduation_years, graduation_year_error = _parse_graduation_years(
+            request.POST.get('eligible_graduation_years', '')
+        )
+        if graduation_year_error:
+            errors.append(graduation_year_error)
+
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+            form_data = request.POST
+        else:
+            with transaction.atomic():
+                job = JobPosting.objects.create(
+                    category=category, employer=employer, batch=None,
+                    company_name=employer.company_name, job_title=title,
+                    description=description, qualifications=qualifications,
+                    application_deadline=deadline, status=status
+                )
+                JobEligibilityCriteria.objects.create(
+                    job=job,
+                    minimum_cgpa=minimum_cgpa,
+                    maximum_backlogs=maximum_backlogs,
+                    eligible_departments=_parse_job_list(request.POST.get('eligible_departments', '')),
+                    eligible_degrees=_parse_job_list(request.POST.get('eligible_degrees', '')),
+                    eligible_graduation_years=graduation_years,
+                    required_skills=_parse_job_list(request.POST.get('required_skills', '')),
+                )
+            messages.success(request, 'Job posting created successfully.')
+            return redirect('employer_jobs')
+    return render(request, 'recruitment/employer/job_form.html', {
+        'portal': 'employer', 'employer': employer,
+        'categories': JobCategory.objects.order_by('category_name'),
+        'is_edit': False, 'form_data': form_data if request.method == 'POST' else None,
+    })
+
+
+@employer_required
+def employer_job_edit(request, job_id):
+    employer = request.user.employer_profile
+    job = get_object_or_404(
+        JobPosting.objects.select_related('category'),
+        job_id=job_id, employer=employer,
+    )
+    criteria = JobEligibilityCriteria.objects.filter(job=job).first()
+
+    if request.method == 'POST':
+        title = request.POST.get('job_title', '').strip()
+        category_raw = request.POST.get('category', '').strip()
+        category = JobCategory.objects.filter(pk=int(category_raw)).first() if category_raw.isdigit() else None
+        description = request.POST.get('description', '').strip()
+        qualifications = request.POST.get('qualifications', '').strip()
+        deadline_raw = request.POST.get('application_deadline', '').strip()
+        errors = []
+        if not title:
+            errors.append('Job title is required.')
+        if not category:
+            errors.append('Select a valid job category.')
+        if not description:
+            errors.append('Job description is required.')
+        try:
+            deadline = date.fromisoformat(deadline_raw)
+            if job.status == 'OPEN' and deadline < timezone.localdate():
+                errors.append('An open job must have a deadline that has not passed.')
+        except (ValueError, TypeError):
+            deadline = None
+            errors.append('Enter a valid application deadline.')
+
+        minimum_cgpa_raw = request.POST.get('minimum_cgpa', '').strip()
+        maximum_backlogs_raw = request.POST.get('maximum_backlogs', '').strip()
+        try:
+            minimum_cgpa = Decimal(minimum_cgpa_raw) if minimum_cgpa_raw else None
+            if minimum_cgpa is not None and not Decimal('0') <= minimum_cgpa <= Decimal('10'):
+                errors.append('Minimum CGPA must be between 0 and 10.')
+        except (InvalidOperation, ValueError):
+            minimum_cgpa = None
+            errors.append('Enter a valid minimum CGPA.')
+        try:
+            maximum_backlogs = int(maximum_backlogs_raw) if maximum_backlogs_raw else None
+            if maximum_backlogs is not None and maximum_backlogs < 0:
+                errors.append('Maximum backlogs cannot be negative.')
+        except ValueError:
+            maximum_backlogs = None
+            errors.append('Maximum backlogs must be a whole number.')
+        graduation_years, graduation_year_error = _parse_graduation_years(
+            request.POST.get('eligible_graduation_years', '')
+        )
+        if graduation_year_error:
+            errors.append(graduation_year_error)
+
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+            form_data = request.POST
+        else:
+            with transaction.atomic():
+                job.category = category
+                job.company_name = employer.company_name
+                job.job_title = title
+                job.description = description
+                job.qualifications = qualifications
+                job.application_deadline = deadline
+                job.save(update_fields=[
+                    'category', 'company_name', 'job_title', 'description',
+                    'qualifications', 'application_deadline',
+                ])
+                criteria, _ = JobEligibilityCriteria.objects.get_or_create(job=job)
+                criteria.minimum_cgpa = minimum_cgpa
+                criteria.maximum_backlogs = maximum_backlogs
+                criteria.eligible_departments = _parse_job_list(request.POST.get('eligible_departments', ''))
+                criteria.eligible_degrees = _parse_job_list(request.POST.get('eligible_degrees', ''))
+                criteria.eligible_graduation_years = graduation_years
+                criteria.required_skills = _parse_job_list(request.POST.get('required_skills', ''))
+                criteria.save()
+            messages.success(request, 'Job posting updated successfully.')
+            return redirect('employer_jobs')
+    else:
+        form_data = None
+
+    return render(request, 'recruitment/employer/job_form.html', {
+        'portal': 'employer', 'employer': employer, 'categories': JobCategory.objects.order_by('category_name'),
+        'job': job, 'criteria': criteria, 'is_edit': True, 'form_data': form_data,
+    })
+
+
+@employer_required
+def employer_job_status(request, job_id):
+    if request.method != 'POST':
+        return redirect('employer_jobs')
+    employer = request.user.employer_profile
+    job = get_object_or_404(JobPosting, job_id=job_id, employer=employer)
+    action = request.POST.get('action', '').strip().upper()
+
+    if action == 'PAUSE' and job.status == 'OPEN':
+        job.status = 'PAUSED'
+    elif action == 'RESUME' and job.status == 'PAUSED':
+        if employer.verification_status != 'APPROVED':
+            messages.error(request, 'Your company must be verified before reopening a job.')
+            return redirect('employer_jobs')
+        if job.application_deadline < timezone.localdate():
+            messages.error(request, 'This job deadline has passed. Edit the deadline before reopening it.')
+            return redirect('employer_jobs')
+        job.status = 'OPEN'
+    elif action == 'PUBLISH' and job.status == 'DRAFT_PREVIEW':
+        if employer.verification_status != 'APPROVED':
+            messages.error(request, 'Your company must be verified before publishing a job.')
+            return redirect('employer_jobs')
+        if job.application_deadline < timezone.localdate():
+            messages.error(request, 'This job deadline has passed. Edit the deadline before publishing it.')
+            return redirect('employer_jobs')
+        job.status = 'OPEN'
+    elif action == 'CLOSE' and job.status in ('OPEN', 'PAUSED'):
+        job.status = 'CLOSED'
+    else:
+        messages.error(request, 'That action is not available for this job in its current status.')
+        return redirect('employer_jobs')
+
+    job.save(update_fields=['status'])
+    messages.success(request, f'"{job.job_title}" is now {job.get_status_display().lower()}.')
+    return redirect('employer_jobs')
+
+
+@employer_required
+def employer_job_delete(request, job_id):
+    if request.method != 'POST':
+        return redirect('employer_jobs')
+    job = get_object_or_404(JobPosting, job_id=job_id, employer=request.user.employer_profile)
+    application_count = job.applications.count()
+    if application_count:
+        messages.error(request, f'This job has {application_count} application(s) and cannot be deleted. Close it instead.')
+        return redirect('employer_jobs')
+    title = job.job_title
+    job.delete()
+    messages.success(request, f'"{title}" was deleted successfully.')
+    return redirect('employer_jobs')
+
+
+@employer_required
+def employer_jobs(request):
+    employer = request.user.employer_profile
+    jobs = JobPosting.objects.filter(employer=employer).select_related('category').order_by('-created_at')
+    return render(request, 'recruitment/employer/jobs.html', {
+        'portal': 'employer', 'employer': employer, 'jobs': jobs,
+    })
+
+@employer_required
+def employer_applications(request):
+    employer = request.user.employer_profile
+    applications = Application.objects.filter(job__employer=employer).select_related(
+        'job', 'applicant'
+    ).order_by('-applied_at')
+    status_filter = request.GET.get('status', '')
+    if status_filter in dict(Application.STATUS_CHOICES):
+        applications = applications.filter(application_status=status_filter)
+    return render(request, 'recruitment/employer/applications.html', {
+        'portal': 'employer', 'employer': employer,
+        'applications': applications, 'status_filter': status_filter,
+        'status_choices': Application.STATUS_CHOICES,
+    })
+
+
+
+@employer_required
+def employer_application_decision(request, application_id):
+    """
+    Allows an employer to shortlist or reject an applicant.
+
+    The application status is saved first. An email notification is
+    then sent to the applicant informing them of the decision.
+    """
+
+    # Only POST requests are allowed to change application decisions.
+    if request.method != 'POST':
+        return redirect('employer_applications')
+
+    # Retrieve the application belonging to the currently logged-in employer.
+    application = get_object_or_404(
+        Application.objects.select_related('job'),
+        application_id=application_id,
+        job__employer=request.user.employer_profile
+    )
+
+    decision = request.POST.get('decision', '')
+
+    # Validate the requested decision.
+    if decision not in ('SHORTLISTED', 'REJECTED'):
+        messages.error(request, 'Invalid application decision.')
+        return redirect('employer_applications')
+
+    # Prevent changes to applications that can no longer be modified.
+    if application.application_status in ('SELECTED', 'WITHDRAWN'):
+        messages.error(
+            request,
+            'This application can no longer be changed from the Employer Portal.'
+        )
+        return redirect('employer_applications')
+
+    # Update and save the application status.
+    application.application_status = decision
+    application.save(update_fields=[
+        'application_status',
+        'status_updated_at'
+    ])
+
+    # Prepare the email notification.
+    applicant_email = application.applicant.email
+    applicant_name = application.applicant.name
+    job_title = application.job.job_title
+
+    if decision == 'SHORTLISTED':
+        subject = f'Application Shortlisted - {job_title} | SmartCruit'
+
+        message = (
+            f'Dear {applicant_name},\n\n'
+            f'Congratulations! Your application for the position of '
+            f'{job_title} has been shortlisted.\n\n'
+            f'The employer has reviewed your application and decided '
+            f'to move you to the next stage of the recruitment process.\n\n'
+            f'Please log in to your SmartCruit account for further updates.\n\n'
+            f'Best regards,\n'
+            f'The SmartCruit Team'
+        )
+
+    else:
+        subject = f'Application Update - {job_title} | SmartCruit'
+
+        message = (
+            f'Dear {applicant_name},\n\n'
+            f'Thank you for applying for the position of {job_title}.\n\n'
+            f'After reviewing your application, the employer has decided '
+            f'not to proceed with your application at this time.\n\n'
+            f'We appreciate your interest and encourage you to apply '
+            f'for other opportunities on SmartCruit.\n\n'
+            f'Best regards,\n'
+            f'The SmartCruit Team'
+        )
+
+    # Send the notification email.
+    try:
+        if not applicant_email:
+            raise ValueError('Applicant email address is missing.')
+
+        send_mail(
+            subject=subject,
+            message=message,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[applicant_email],
+            fail_silently=False,
+        )
+
+        messages.success(
+            request,
+            f"{applicant_name}'s application was {decision.lower()}. "
+            f"An email notification has been sent."
+        )
+
+    except Exception:
+        # Keep the saved application decision even if email delivery fails.
+        logging.exception(
+            "Failed to send application decision email for application %s",
+            application_id
+        )
+
+        messages.warning(
+            request,
+            f"{applicant_name}'s application was {decision.lower()}, "
+            f"but the email notification could not be sent. "
+            f"Please check your email configuration."
+        )
+
+    return redirect('employer_applications')
 
 
 # ============================================================
@@ -904,6 +1362,33 @@ def admin_required(view_func):
         return view_func(request, *args, **kwargs)
 
     return _wrapped
+
+
+@admin_required
+def admin_employers(request):
+    employers = EmployerProfile.objects.select_related('user').order_by('-created_at')
+    status_filter = request.GET.get('status', '')
+    if status_filter in dict(EmployerProfile.VERIFICATION_CHOICES):
+        employers = employers.filter(verification_status=status_filter)
+    return render(request, 'recruitment/admin_portal/employers.html', {
+        'employers': employers, 'status_filter': status_filter,
+        'status_choices': EmployerProfile.VERIFICATION_CHOICES,
+    })
+
+
+@admin_required
+def admin_employer_decision(request, employer_id):
+    if request.method != 'POST':
+        return redirect('admin_employers')
+    employer = get_object_or_404(EmployerProfile, pk=employer_id)
+    decision = request.POST.get('decision', '')
+    if decision not in ('APPROVED', 'REJECTED', 'SUSPENDED', 'PENDING'):
+        messages.error(request, 'Invalid company verification action.')
+    else:
+        employer.verification_status = decision
+        employer.save(update_fields=['verification_status', 'updated_at'])
+        messages.success(request, f'{employer.company_name} status updated to {decision.lower()}.')
+    return redirect('admin_employers')
 
 
 @admin_required
@@ -1448,6 +1933,33 @@ def _parse_job_list(value):
         for item in value.replace(',', '\n').splitlines()
         if item.strip()
     ]
+
+
+def _parse_graduation_years(value):
+    """Parse individual years or ranges such as 2024-2027."""
+    import re
+
+    if not value or not value.strip():
+        return [], None
+
+    tokens = [part.strip() for part in re.split(r'[,;\n]+', value) if part.strip()]
+    years = []
+    for token in tokens:
+        match = re.fullmatch(r'(\d{4})\s*[-–]\s*(\d{4})', token)
+        if match:
+            start, end = map(int, match.groups())
+            if start > end or start < 1900 or end > 2200:
+                return [], 'Enter valid graduation years or year ranges (for example, 2024-2027). '
+            years.extend(range(start, end + 1))
+            continue
+        if not re.fullmatch(r'\d{4}', token):
+            return [], 'Enter graduation years as four-digit years, separated by commas or new lines.'
+        year = int(token)
+        if not 1900 <= year <= 2200:
+            return [], 'Enter valid graduation years.'
+        years.append(year)
+
+    return list(dict.fromkeys(years)), None
 
 
 def _job_criteria_form_values(criteria):

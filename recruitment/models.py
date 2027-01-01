@@ -90,6 +90,44 @@ class ImportBatch(models.Model):
 
 
 # ============================================================
+# 3. EMPLOYER PROFILE
+# ============================================================
+
+class EmployerProfile(models.Model):
+
+    VERIFICATION_CHOICES = [
+        ('PENDING', 'Pending Verification'),
+        ('APPROVED', 'Verified'),
+        ('REJECTED', 'Rejected'),
+        ('SUSPENDED', 'Suspended'),
+    ]
+
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name='employer_profile'
+    )
+    company_name = models.CharField(max_length=200)
+    company_website = models.URLField(blank=True)
+    industry = models.CharField(max_length=120, blank=True)
+    company_size = models.CharField(max_length=50, blank=True)
+    contact_name = models.CharField(max_length=150)
+    contact_phone = models.CharField(max_length=20)
+    designation = models.CharField(max_length=120, blank=True)
+    company_description = models.TextField(blank=True)
+    verification_status = models.CharField(
+        max_length=20,
+        choices=VERIFICATION_CHOICES,
+        default='PENDING'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.company_name} ({self.verification_status})"
+
+
+# ============================================================
 # 3. JOB POSTING
 # ============================================================
 
@@ -98,6 +136,7 @@ class JobPosting(models.Model):
     STATUS_CHOICES = [
         ('DRAFT_PREVIEW', 'Draft Preview'),
         ('OPEN', 'Open'),
+        ('PAUSED', 'Paused'),
         ('CLOSED', 'Closed'),
     ]
 
@@ -118,6 +157,14 @@ class JobPosting(models.Model):
     )
 
     company_name = models.CharField(max_length=150)
+
+    employer = models.ForeignKey(
+        EmployerProfile,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='jobs'
+    )
 
     job_title = models.CharField(max_length=150)
 

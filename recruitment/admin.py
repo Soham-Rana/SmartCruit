@@ -3,6 +3,7 @@ from django.contrib import admin
 
 from .models import (
     ConsultantProfile,
+    EmployerProfile,
     JobCategory,
     ImportBatch,
     JobPosting,
@@ -250,3 +251,10 @@ class NotificationAdmin(admin.ModelAdmin):
         'applicant__email',
         'email_subject',
     )
+
+
+@admin.register(EmployerProfile)
+class EmployerProfileAdmin(admin.ModelAdmin):
+    list_display = ('company_name', 'user', 'industry', 'verification_status', 'created_at')
+    list_filter = ('verification_status', 'industry')
+    search_fields = ('company_name', 'user__email', 'contact_name')

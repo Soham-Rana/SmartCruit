@@ -1,0 +1,16 @@
+{% extends 'recruitment/base.html' %}
+{% block title %}Employer Login | SmartCruit{% endblock %}
+{% block content %}
+<div class="container" style="max-width:480px;padding-top:56px;">
+  <div class="card">
+    <span class="badge badge-purple">Employer Portal</span><h2>Welcome back</h2>
+    <p style="color:var(--text-muted);margin-bottom:22px;">Sign in to manage your company's recruitment.</p>
+    <form method="post">{% csrf_token %}
+      <div class="form-group"><label class="form-label">Work email</label><input class="form-control" type="email" name="email" required autocomplete="username"></div>
+      <div class="form-group"><label class="form-label">Password</label><input class="form-control" type="password" name="password" required autocomplete="current-password"></div>
+      <button class="btn btn-primary" type="submit" style="width:100%;">Enter Employer Portal →</button>
+    </form>
+    <p style="margin-top:18px;text-align:center;color:var(--text-muted);">New to SmartCruit? <a href="{% url 'employer_register' %}">Register your company</a></p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends 'recruitment/base.html' %}
+{% block title %}Employer Dashboard | SmartCruit{% endblock %}
+{% block content %}
+<div class="container" style="padding-top:28px;">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;">
+    <div><span class="badge badge-purple">Employer Workspace</span><h1 style="margin:10px 0 4px;">{{ employer.company_name }}</h1><p style="color:var(--text-muted);">Your recruitment command centre.</p></div>
+    <div>{% if employer.verification_status == 'APPROVED' %}<span class="badge badge-green">Verified company</span>{% elif employer.verification_status == 'REJECTED' %}<span class="badge badge-red">Verification rejected</span>{% else %}<span class="badge badge-amber">Verification pending</span>{% endif %}</div>
+  </div>
+  {% if employer.verification_status == 'PENDING' %}<div class="card" style="margin:20px 0;border-left:4px solid var(--warning,#d69e2e);"><strong>Company verification is pending.</strong><p style="color:var(--text-muted);margin:6px 0 0;">You can explore the portal and prepare job drafts. Publishing will be available after SmartCruit verifies your organisation.</p></div>{% endif %}
+  <div class="grid-4" style="margin-top:22px;">
+    <div class="card"><p style="color:var(--text-muted);">Total jobs</p><h2>{{ total_jobs }}</h2></div>
+    <div class="card"><p style="color:var(--text-muted);">Open jobs</p><h2>{{ open_jobs }}</h2></div>
+    <div class="card"><p style="color:var(--text-muted);">Applications</p><h2>{{ total_applications }}</h2></div>
+    <div class="card"><p style="color:var(--text-muted);">Awaiting review</p><h2>{{ pending_applications }}</h2></div>
+  </div>
+  <div class="grid-2" style="margin-top:24px;align-items:start;">
+    <section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><h3>Your job postings</h3><a class="btn btn-outline btn-sm" href="{% url 'employer_jobs' %}">View all</a></div>
+      {% for job in jobs %}<div style="padding:14px 0;border-bottom:1px solid var(--border-color,rgba(128,128,128,.2));"><strong>{{ job.job_title }}</strong><div style="color:var(--text-muted);font-size:.88rem;">{{ job.category.category_name }} · {{ job.get_status_display }} · Deadline {{ job.application_deadline|date:'d M Y' }}</div></div>{% empty %}<p style="color:var(--text-muted);">No employer-owned jobs yet.</p>{% endfor %}
+    </section>
+    <section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><h3>Recent applications</h3><a class="btn btn-outline btn-sm" href="{% url 'employer_applications' %}">Review all</a></div>
+      {% for application in recent_applications %}<div style="padding:14px 0;border-bottom:1px solid var(--border-color,rgba(128,128,128,.2));"><strong>{{ application.applicant.name }}</strong><div style="color:var(--text-muted);font-size:.88rem;">{{ application.job.job_title }} · {{ application.get_application_status_display }}</div></div>{% empty %}<p style="color:var(--text-muted);">No applications received yet.</p>{% endfor %}
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -2,28 +2,33 @@
 {% extends 'recruitment/base.html' %}
 {% block content %}
 
-<div class="container" style="max-width:480px; padding-top:56px;">
+<div class="container" style="max-width:560px; padding-top:56px;">
   <div class="card" data-reveal="scale" data-tabs>
 
     <h2 style="margin-bottom:6px;">Welcome Back</h2>
 
     <p style="color:var(--text-muted); font-size:0.9rem; margin-bottom:20px;">
-      Sign in to access your role-protected portal.
+      Sign in to access your SmartCruit portal.
     </p>
 
-    <!-- LOGIN TABS -->
-    <div class="tabs" style="width:100%; display:grid; grid-template-columns:1fr 1fr 1fr;">
+    <!-- FOUR PORTAL LOGIN TABS -->
+    <div class="tabs"
+         style="width:100%; display:grid; grid-template-columns:repeat(4,1fr);">
 
       <button type="button" class="tab-btn active" data-target="clientLogin">
         Applicant
       </button>
 
-      <button type="button" class="tab-btn" data-target="adminLogin">
-        Admin
+      <button type="button" class="tab-btn" data-target="employerLogin">
+        Employer
       </button>
 
       <button type="button" class="tab-btn" data-target="consultantLogin">
         Consultant
+      </button>
+
+      <button type="button" class="tab-btn" data-target="adminLogin">
+        Admin
       </button>
 
     </div>
@@ -49,36 +54,50 @@
         </div>
 
         <button type="submit" class="btn btn-primary" style="width:100%;">
-          Enter Client Portal →
+          Enter Applicant Portal →
         </button>
       </form>
 
+      <p style="text-align:center;margin-top:16px;font-size:.88rem;color:var(--text-muted);">
+        New applicant?
+        <a href="{% url 'register' %}?next={{ next|urlencode }}"
+           style="color:var(--primary);font-weight:600;">
+          Create an account
+        </a>
+      </p>
+
     </div>
 
-    <!-- ADMIN LOGIN -->
-    <div id="adminLogin" class="tab-panel">
+    <!-- EMPLOYER LOGIN -->
+    <div id="employerLogin" class="tab-panel">
 
-      <form method="post">
+      <form method="post" action="{% url 'employer_login' %}">
         {% csrf_token %}
-        <input type="hidden" name="next" value="{{ next }}">
-        <input type="hidden" name="login_role" value="admin">
 
         <div class="form-group">
-          <label class="form-label">Admin Email or Username</label>
-          <input type="text" name="email" class="form-control"
-                 placeholder="admin" required>
+          <label class="form-label">Company Email</label>
+          <input type="email" name="email" class="form-control"
+                 placeholder="hr@company.com" required>
         </div>
 
         <div class="form-group">
-          <label class="form-label">Admin Password</label>
+          <label class="form-label">Password</label>
           <input type="password" name="password" class="form-control"
                  placeholder="••••••••" required>
         </div>
 
         <button type="submit" class="btn btn-primary" style="width:100%;">
-          Enter Admin Portal →
+          Enter Employer Portal →
         </button>
       </form>
+
+      <p style="text-align:center;margin-top:16px;font-size:.88rem;color:var(--text-muted);">
+        Don't have an employer account?
+        <a href="{% url 'employer_register' %}"
+           style="color:var(--primary);font-weight:600;">
+          Register your company
+        </a>
+      </p>
 
     </div>
 
@@ -105,24 +124,46 @@
         </button>
       </form>
 
+      <p style="text-align:center;margin-top:16px;font-size:.88rem;color:var(--text-muted);">
+        Placement cell or recruitment agency?
+        <a href="{% url 'consultant_register' %}"
+           style="color:var(--primary);font-weight:600;">
+          Register as Consultant
+        </a>
+      </p>
+
     </div>
 
-    <!-- REGISTRATION LINKS -->
-    <p style="text-align:center; margin-top:18px; font-size:0.88rem; color:var(--text-muted);">
-      New applicant?
-      <a href="{% url 'register' %}?next={{ next|urlencode }}"
-         style="color:var(--primary); font-weight:600;">
-        Create an account
-      </a>
-    </p>
+    <!-- ADMIN LOGIN -->
+    <div id="adminLogin" class="tab-panel">
 
-    <p style="text-align:center; margin-top:10px; font-size:0.88rem; color:var(--text-muted);">
-      Placement cell or recruitment agency?
-      <a href="{% url 'consultant_register' %}"
-         style="color:var(--primary); font-weight:600;">
-        Register as Consultant
-      </a>
-    </p>
+      <form method="post" action="{% url 'login' %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <input type="hidden" name="login_role" value="admin">
+
+        <div class="form-group">
+          <label class="form-label">Admin Email or Username</label>
+          <input type="text" name="email" class="form-control"
+                 placeholder="admin" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Admin Password</label>
+          <input type="password" name="password" class="form-control"
+                 placeholder="••••••••" required>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%;">
+          Enter Admin Portal →
+        </button>
+      </form>
+
+      <p style="text-align:center;margin-top:14px;font-size:.82rem;color:var(--text-muted);">
+        Restricted access for authorised administrators only.
+      </p>
+
+    </div>
 
   </div>
 </div>

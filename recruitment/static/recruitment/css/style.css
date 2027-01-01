@@ -1466,3 +1466,161 @@ button {
         animation: none;
     }
 }
+
+
+/* ============================================
+   SMARTCRUIT - CONSOLIDATED NAVBAR DROPDOWNS
+   ============================================ */
+
+.navbar {
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    overflow: visible !important;
+}
+
+.navbar .nav-inner,
+.navbar .nav-links,
+.navbar .nav-actions {
+    overflow: visible !important;
+}
+
+/* Dropdown parent */
+.navbar details.nav-dropdown {
+    position: relative !important;
+    display: inline-flex !important;
+    flex: 0 0 auto !important;
+    align-items: center !important;
+}
+
+/* Dropdown trigger */
+.navbar details.nav-dropdown > summary {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-direction: row !important;
+
+    padding: 8px 14px;
+    margin: 0;
+
+    list-style: none !important;
+    cursor: pointer;
+    white-space: nowrap;
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 0.92rem;
+    border-radius: 10px;
+}
+
+/* Remove native dropdown arrows */
+.navbar details.nav-dropdown > summary::-webkit-details-marker {
+    display: none !important;
+}
+
+.navbar details.nav-dropdown > summary::marker {
+    content: "" !important;
+}
+
+/* Remove additional pseudo-element arrows */
+.navbar details.nav-dropdown > summary::before,
+.navbar details.nav-dropdown > summary::after {
+    content: none !important;
+    display: none !important;
+}
+
+/* Trigger hover */
+.navbar details.nav-dropdown > summary:hover {
+    color: var(--primary);
+    background: rgba(37, 99, 235, 0.1);
+}
+
+/* Dropdown panel */
+.navbar details.nav-dropdown > .nav-dropdown-menu {
+    position: absolute !important;
+
+    top: calc(100% + 8px) !important;
+    right: 0 !important;
+    left: auto !important;
+
+    display: none !important;
+
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+
+    width: 220px !important;
+    min-width: 220px !important;
+    max-width: 260px !important;
+
+    height: auto !important;
+    padding: 8px !important;
+    margin: 0 !important;
+    gap: 5px !important;
+
+    background: var(--bg-elevated) !important;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+
+    box-shadow: var(--shadow-lg);
+    z-index: 99999 !important;
+}
+
+/* Show opened dropdown */
+.navbar details.nav-dropdown[open] > .nav-dropdown-menu {
+    display: flex !important;
+}
+
+/* Individual menu items */
+.navbar .nav-dropdown-menu > a {
+    display: flex !important;
+    flex: 0 0 auto !important;
+
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+
+    width: 100% !important;
+    min-height: 42px !important;
+    height: auto !important;
+
+    padding: 10px 13px !important;
+    margin: 0 !important;
+
+    box-sizing: border-box !important;
+    border-radius: 8px;
+
+    color: var(--text);
+    font-size: 0.88rem;
+    font-weight: 500;
+
+    text-decoration: none !important;
+    white-space: nowrap !important;
+}
+
+/* Menu item hover */
+.navbar .nav-dropdown-menu > a:hover {
+    color: var(--primary);
+    background: rgba(37, 99, 235, 0.09);
+}
+
+/* More menu opens below its trigger */
+.navbar .more-dropdown > .nav-dropdown-menu {
+    left: 0 !important;
+    right: auto !important;
+}
+
+/* Profile menu opens below the profile button */
+.navbar .profile-dropdown > .nav-dropdown-menu {
+    right: 0 !important;
+    left: auto !important;
+}
+
+/* Mobile */
+@media (max-width: 768px) {
+    .navbar details.nav-dropdown > .nav-dropdown-menu {
+        width: 190px !important;
+        min-width: 190px !important;
+    }
+}

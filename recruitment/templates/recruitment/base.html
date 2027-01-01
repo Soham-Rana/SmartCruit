@@ -7,7 +7,7 @@
   <title>{% block title %}SmartCruit — Get Jobs Smartly!{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="{% static 'recruitment/css/style.css' %}?v=20261231" />
+  <link rel="stylesheet" href="{% static 'recruitment/css/style.css' %}?v=20270101" />
   <!-- Anti-flash Dark Mode initializer -->
   <script>
     (function () {
@@ -49,66 +49,193 @@
     <div class="orb orb-2"></div>
   </div>
 
-  <nav class="navbar">
-    
-<div class="nav-inner">
-  <a href="{% url 'home' %}" class="brand">
-    <span class="brand-icon">SC</span>
-    <span>SmartCruit</span>
-  </a>
 
-    <div class="nav-links">
-      {% with current=request.resolver_match.url_name %}
-        {% if portal == 'admin' %}
-          <a href="{% url 'admin_dashboard' %}" class="nav-link {% if current == 'admin_dashboard' %}active{% endif %}">Admin Portal</a>
-          <a href="{% url 'client_jobs' %}" class="nav-link">Client Portal ↗</a>
-          <a href="{% url 'consultant_dashboard' %}" class="nav-link">Consultant Portal ↗</a>
-          <a href="{% url 'admin_import' %}" class="nav-link {% if current == 'admin_import' %}active{% endif %}">Import Jobs</a>
-          <a href="{% url 'admin_schedule' %}" class="nav-link {% if current == 'admin_schedule' %}active{% endif %}">Auto-Scheduler</a>
-          <a href="{% url 'admin_applicants' %}" class="nav-link {% if current == 'admin_applicants' %}active{% endif %}">Applicants &amp; Emails</a>
+<nav class="navbar">
+    <div class="nav-inner">
 
-        {% elif portal == 'client' %}
-          <a href="{% url 'admin_dashboard' %}" class="nav-link">Admin Portal ↗</a>
-          <a href="{% url 'client_jobs' %}" class="nav-link {% if current == 'client_jobs' or current == 'client_apply' %}active{% endif %}">Client Portal</a>
-          <a href="{% url 'consultant_dashboard' %}" class="nav-link">Consultant Portal ↗</a>
-          <a href="{% url 'client_tracker' %}" class="nav-link {% if current == 'client_tracker' %}active{% endif %}">Status Tracker</a>
+        <!-- BRAND -->
+        <a href="{% url 'home' %}" class="brand">
+            <span class="brand-icon">SC</span>
+            <span>SmartCruit</span>
+        </a>
 
-        {% elif portal == 'consultant' %}
-          <a href="{% url 'admin_dashboard' %}" class="nav-link">Admin Portal ↗</a>
-          <a href="{% url 'client_jobs' %}" class="nav-link">Client Portal ↗</a>
-          <a href="{% url 'consultant_dashboard' %}" class="nav-link {% if current == 'consultant_dashboard' %}active{% endif %}">Consultant Dashboard</a>
-          <a href="{% url 'consultant_colleges' %}" class="nav-link {% if current == 'consultant_colleges' or current == 'consultant_add_college' %}active{% endif %}">Colleges</a>
-          <a href="{% url 'consultant_students' %}" class="nav-link {% if current == 'consultant_students' or current == 'consultant_add_student' %}active{% endif %}">Students</a>
+        <!-- NAVIGATION LINKS -->
+        <div class="nav-links">
 
-        {% else %}
-          <a href="{% url 'home' %}" class="nav-link {% if current == 'home' %}active{% endif %}">Home</a>
-          <a href="{% url 'client_jobs' %}" class="nav-link">Client Portal</a>
-          <a href="{% url 'consultant_dashboard' %}" class="nav-link">Consultant Portal</a>
-          {% if user.is_staff %}
-            <a href="{% url 'admin_login' %}" class="nav-link">Admin Portal</a>
-          {% endif %}
-        {% endif %}
-      {% endwith %}
+            {% with current=request.resolver_match.url_name %}
+
+            {% if portal == 'admin' %}
+
+                <a href="{% url 'admin_dashboard' %}"
+                   class="nav-link {% if current == 'admin_dashboard' %}active{% endif %}">
+                    Dashboard
+                </a>
+
+                <a href="{% url 'admin_job_list' %}"
+                   class="nav-link {% if current == 'admin_job_list' %}active{% endif %}">
+                    Jobs
+                </a>
+
+                <a href="{% url 'admin_applicants' %}"
+                   class="nav-link {% if current == 'admin_applicants' %}active{% endif %}">
+                    Applicants
+                </a>
+
+                <a href="{% url 'admin_employers' %}"
+                   class="nav-link {% if current == 'admin_employers' %}active{% endif %}">
+                    Employers
+                </a>
+
+                <!-- ADMIN MORE DROPDOWN -->
+                <details class="nav-dropdown more-dropdown">
+                    <summary class="nav-link dropdown-trigger">
+                        More
+                    </summary>
+
+                    <div class="nav-dropdown-menu">
+                        <a href="{% url 'admin_consultants' %}">Consultants</a>
+                        <a href="{% url 'admin_import' %}">Import Jobs</a>
+                        <a href="{% url 'admin_schedule' %}">Interview Scheduler</a>
+                    </div>
+                </details>
+
+            {% elif portal == 'employer' %}
+
+                <a href="{% url 'employer_dashboard' %}" class="nav-link">
+                    Dashboard
+                </a>
+
+                <a href="{% url 'employer_jobs' %}" class="nav-link">
+                    My Jobs
+                </a>
+
+                <a href="{% url 'employer_applications' %}" class="nav-link">
+                    Applications
+                </a>
+
+                <a href="{% url 'employer_job_create' %}" class="btn btn-primary btn-sm">
+                    + Post a Job
+                </a>
+
+            {% elif portal == 'consultant' %}
+
+                <a href="{% url 'consultant_dashboard' %}" class="nav-link">
+                    Dashboard
+                </a>
+
+                <a href="{% url 'consultant_colleges' %}" class="nav-link">
+                    Colleges
+                </a>
+
+                <a href="{% url 'consultant_students' %}" class="nav-link">
+                    Students
+                </a>
+
+                <a href="{% url 'consultant_bulk_apply' %}" class="nav-link">
+                    Bulk Apply
+                </a>
+
+            {% elif portal == 'client' %}
+
+                <a href="{% url 'client_jobs' %}" class="nav-link">
+                    Find Jobs
+                </a>
+
+                <a href="{% url 'client_tracker' %}" class="nav-link">
+                    Application Tracker
+                </a>
+
+            {% else %}
+
+                <a href="{% url 'home' %}" class="nav-link">
+                    Home
+                </a>
+
+                <a href="{% url 'client_jobs' %}" class="nav-link">
+                    Find Jobs
+                </a>
+
+                <a href="{% url 'employer_login' %}" class="nav-link">
+                    For Employers
+                </a>
+
+                <a href="{% url 'consultant_login' %}" class="nav-link">
+                    For Consultants
+                </a>
+
+            {% endif %}
+
+            {% endwith %}
+
+        </div>
+
+        <!-- RIGHT SIDE ACTIONS -->
+        <div class="nav-actions">
+
+            <!-- THEME TOGGLE -->
+            <button id="themeToggle"
+                    class="theme-toggle"
+                    title="Toggle Light/Dark Mode"
+                    aria-label="Toggle light and dark mode">
+                🌙
+            </button>
+
+            {% if user.is_authenticated %}
+
+                <!-- PROFILE DROPDOWN -->
+                <details class="nav-dropdown profile-dropdown">
+
+                    <summary class="nav-link dropdown-trigger">
+                        👤 {{ user.first_name|default:user.username }}
+                    </summary>
+
+                    <div class="nav-dropdown-menu">
+
+                        {% if portal == 'admin' %}
+                            <a href="{% url 'admin_dashboard' %}">
+                                Admin Dashboard
+                            </a>
+
+                        {% elif portal == 'employer' %}
+                            <a href="{% url 'employer_dashboard' %}">
+                                Employer Dashboard
+                            </a>
+
+                        {% elif portal == 'consultant' %}
+                            <a href="{% url 'consultant_dashboard' %}">
+                                Consultant Dashboard
+                            </a>
+
+                        {% else %}
+                            <a href="{% url 'client_tracker' %}">
+                                My Applications
+                            </a>
+                        {% endif %}
+
+                        <a href="{% url 'logout' %}" class="dropdown-logout">
+                            Logout
+                        </a>
+
+                    </div>
+                </details>
+
+            {% else %}
+
+                <a href="{% url 'login' %}" class="btn btn-outline btn-sm">
+                    Login
+                </a>
+
+                <a href="{% url 'register' %}" class="btn btn-primary btn-sm">
+                    Get Started
+                </a>
+
+            {% endif %}
+
+        </div>
+
     </div>
+</nav>
 
-    <div class="nav-actions">
-      <button id="themeToggle" class="theme-toggle"
-              title="Toggle Light/Dark Mode"
-              aria-label="Toggle light and dark mode">🌙</button>
-
-      {% if user.is_authenticated %}
-        <span class="badge badge-blue">
-          👤 {{ user.first_name|default:user.username }}
-        </span>
-        <a href="{% url 'logout' %}" class="btn btn-outline btn-sm">Logout</a>
-      {% else %}
-        <a href="{% url 'login' %}" class="btn btn-outline btn-sm">Login</a>
-        <a href="{% url 'register' %}" class="btn btn-primary btn-sm">Sign Up</a>
-      {% endif %}
-    </div>
-</div>
-
-  </nav>
 
   <main id="pageShell" class="page-shell">
     {% if messages %}

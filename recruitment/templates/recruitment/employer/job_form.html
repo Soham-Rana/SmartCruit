@@ -1,0 +1,395 @@
+
+{% extends 'recruitment/base.html' %}
+
+{% block title %}
+    {% if is_edit %}Edit Job{% else %}Create Job{% endif %} | SmartCruit
+{% endblock %}
+
+{% block content %}
+
+<div class="container" style="max-width:900px;padding-top:30px;">
+
+    <!-- Employer workspace heading -->
+    <span class="badge badge-purple">Employer Workspace</span>
+
+    <h1>
+        {% if is_edit %}
+            Edit job posting
+        {% else %}
+            Create a job posting
+        {% endif %}
+    </h1>
+
+    <p style="color:var(--text-muted);">
+        The company name is linked to your employer profile:
+        {{ employer.company_name }}.
+    </p>
+
+    <!-- Main job creation/editing form -->
+    <form method="post" class="card" style="margin-top:20px;">
+
+        {% csrf_token %}
+
+        <!-- Styling for small field instructions -->
+        <style>
+            .form-help {
+                color: var(--text-muted);
+                display: block;
+                font-size: .82rem;
+                margin: 4px 0 7px;
+                line-height: 1.4;
+            }
+        </style>
+
+
+        <!-- ==================================================
+             BASIC JOB INFORMATION
+             ================================================== -->
+
+        <!-- Job title -->
+        <div class="form-group">
+
+            <label class="form-label">Job title *</label>
+
+            <input
+                class="form-control"
+                name="job_title"
+                placeholder="e.g. Junior Python Developer"
+                required
+                maxlength="150"
+                value="{% if form_data %}{{ form_data.job_title }}{% elif job %}{{ job.job_title }}{% endif %}"
+            >
+
+        </div>
+
+
+        <!-- Job category and application deadline -->
+        <div class="grid-2">
+
+            <div class="form-group">
+
+                <label class="form-label">Job category *</label>
+
+                <small class="form-help">
+                    Choose the category that best matches this role.
+                </small>
+
+                <select class="form-control" name="category" required>
+
+                    <option value="">Select category</option>
+
+                    {% for category in categories %}
+
+                        <option
+                            value="{{ category.pk }}"
+                            {% if form_data and form_data.category == category.pk|stringformat:'s' or not form_data and job and job.category_id == category.pk %}selected{% endif %}
+                        >
+                            {{ category.category_name }}
+                        </option>
+
+                    {% endfor %}
+
+                </select>
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label class="form-label">Application deadline *</label>
+
+                <small class="form-help">
+                    Last date candidates can submit applications.
+                </small>
+
+                <input
+                    class="form-control"
+                    type="date"
+                    name="application_deadline"
+                    required
+                    value="{% if form_data %}{{ form_data.application_deadline }}{% elif job %}{{ job.application_deadline|date:'Y-m-d' }}{% endif %}"
+                >
+
+            </div>
+
+        </div>
+
+
+        <!-- Job description -->
+        <div class="form-group">
+
+            <label class="form-label">Job description *</label>
+
+            <textarea
+                class="form-control"
+                name="description"
+                rows="6"
+                placeholder="Describe the role, key responsibilities, daily tasks, work location, work mode (onsite/hybrid/remote), and what the selected candidate will do."
+                required
+            >{% if form_data %}{{ form_data.description }}{% elif job %}{{ job.description }}{% endif %}</textarea>
+
+        </div>
+
+
+        <!-- Qualifications and requirements -->
+        <div class="form-group">
+
+            <label class="form-label">
+                Qualifications / requirements
+            </label>
+
+            <textarea
+                class="form-control"
+                name="qualifications"
+                rows="3"
+                placeholder="e.g. B.Tech/B.E. in Computer Science or a related field; 0–2 years of experience; good communication skills. Mention mandatory certifications if any."
+            >{% if form_data %}{{ form_data.qualifications }}{% elif job %}{{ job.qualifications }}{% endif %}</textarea>
+
+        </div>
+
+
+        <!-- ==================================================
+             ELIGIBILITY CRITERIA
+             ================================================== -->
+
+        <h3 style="margin-top:20px;">Eligibility criteria</h3>
+
+
+        <!-- Minimum CGPA and maximum backlogs -->
+        <div class="grid-2">
+
+            <!-- Minimum CGPA -->
+            <div class="form-group">
+
+                <label class="form-label">
+                    Minimum CGPA (0–10)
+                </label>
+
+                <small class="form-help">
+                    Minimum academic score required.
+                    Leave blank if there is no cutoff.
+                </small>
+
+                <input
+                    class="form-control"
+                    type="number"
+                    min="0"
+                    max="10"
+                    step="0.01"
+                    name="minimum_cgpa"
+                    placeholder="e.g. 7.0"
+                    value="{% if form_data %}{{ form_data.minimum_cgpa }}{% elif criteria.minimum_cgpa is not None %}{{ criteria.minimum_cgpa }}{% endif %}"
+                >
+
+            </div>
+
+
+            <!-- Maximum active backlogs -->
+            <div class="form-group">
+
+                <label class="form-label">
+                    Maximum active backlogs
+                </label>
+
+                <small class="form-help">
+                    Enter 0 if applicants must have no active backlogs.
+                </small>
+
+                <input
+                    class="form-control"
+                    type="number"
+                    min="0"
+                    name="maximum_backlogs"
+                    placeholder="e.g. 0"
+                    value="{% if form_data %}{{ form_data.maximum_backlogs }}{% elif criteria.maximum_backlogs is not None %}{{ criteria.maximum_backlogs }}{% endif %}"
+                >
+
+            </div>
+
+        </div>
+
+
+        <!-- ==================================================
+             ELIGIBLE DEPARTMENTS
+             Each department appears on a separate line.
+             ================================================== -->
+
+        <div class="grid-2">
+
+            <div class="form-group">
+
+                <label class="form-label">
+                    Eligible departments (one per line)
+                </label>
+
+                <small class="form-help">
+                    List accepted branches. Leave blank to allow all departments.
+                </small>
+
+                <textarea
+                    class="form-control"
+                    name="eligible_departments"
+                    rows="3"
+                    placeholder="Computer Science and Engineering&#10;Information Technology&#10;Electronics and Communication"
+                >{% if form_data %}{{ form_data.eligible_departments }}{% elif criteria %}{{ criteria.eligible_departments|join:"&#10;" }}{% endif %}</textarea>
+
+            </div>
+
+
+            <!-- ==================================================
+                 ELIGIBLE DEGREES
+                 Each degree appears on a separate line.
+                 ================================================== -->
+
+            <div class="form-group">
+
+                <label class="form-label">
+                    Eligible degrees (one per line)
+                </label>
+
+                <small class="form-help">
+                    List accepted degree names.
+                    Leave blank if all degrees are eligible.
+                </small>
+
+                <textarea
+                    class="form-control"
+                    name="eligible_degrees"
+                    rows="3"
+                    placeholder="B.Tech&#10;B.E.&#10;MCA"
+                >{% if form_data %}{{ form_data.eligible_degrees }}{% elif criteria %}{{ criteria.eligible_degrees|join:"&#10;" }}{% endif %}</textarea>
+
+            </div>
+
+        </div>
+
+
+        <!-- ==================================================
+             GRADUATION YEARS AND REQUIRED SKILLS
+             ================================================== -->
+
+        <div class="grid-2">
+
+            <!-- Eligible graduation years -->
+            <div class="form-group">
+
+                <label class="form-label">
+                    Graduation years (one per line)
+                </label>
+
+                <small class="form-help">
+                    Enter passing years, one per line
+                    (e.g. 2025, 2026, 2027).
+                    A range like 2025-2027 also works.
+                </small>
+
+                <textarea
+                    class="form-control"
+                    name="eligible_graduation_years"
+                    rows="3"
+                    placeholder="2025&#10;2026&#10;2027"
+                >{% if form_data %}{{ form_data.eligible_graduation_years }}{% elif criteria %}{{ criteria.eligible_graduation_years|join:"&#10;" }}{% endif %}</textarea>
+
+            </div>
+
+
+            <!-- Required skills -->
+            <div class="form-group">
+
+                <label class="form-label">
+                    Required skills (one per line)
+                </label>
+
+                <small class="form-help">
+                    List the skills applicants should have,
+                    one per line.
+                </small>
+
+                <textarea
+                    class="form-control"
+                    name="required_skills"
+                    rows="3"
+                    placeholder="Python&#10;SQL&#10;Git&#10;Problem solving"
+                >{% if form_data %}{{ form_data.required_skills }}{% elif criteria %}{{ criteria.required_skills|join:"&#10;" }}{% endif %}</textarea>
+
+            </div>
+
+        </div>
+
+
+        <!-- ==================================================
+             POSTING STATUS
+             Only shown while creating a new job.
+             Existing jobs have status controls on My Jobs.
+             ================================================== -->
+
+        {% if not is_edit %}
+
+            <div class="form-group">
+
+                <label class="form-label">Posting status</label>
+
+                <select class="form-control" name="status">
+
+                    <option
+                        value="DRAFT_PREVIEW"
+                        {% if form_data and form_data.status == "DRAFT_PREVIEW" %}selected{% endif %}
+                    >
+                        Save as draft
+                    </option>
+
+                    {% if employer.verification_status == 'APPROVED' %}
+
+                        <option
+                            value="OPEN"
+                            {% if form_data and form_data.status == "OPEN" %}selected{% endif %}
+                        >
+                            Publish job
+                        </option>
+
+                    {% endif %}
+
+                </select>
+
+            </div>
+
+        {% else %}
+
+            <!-- Existing job status is managed from My Jobs -->
+            <p style="color:var(--text-muted);font-size:0.9rem;">
+
+                Current status:
+                <strong>{{ job.get_status_display }}</strong>.
+
+                Change the status from My Jobs.
+
+            </p>
+
+        {% endif %}
+
+
+        <!-- ==================================================
+             FORM ACTION BUTTONS
+             ================================================== -->
+
+        <button class="btn btn-primary" type="submit">
+
+            {% if is_edit %}
+                Save changes
+            {% else %}
+                Save job posting
+            {% endif %}
+
+            →
+
+        </button>
+
+        <a class="btn btn-outline" href="{% url 'employer_jobs' %}">
+            Cancel
+        </a>
+
+    </form>
+
+</div>
+
+{% endblock %}

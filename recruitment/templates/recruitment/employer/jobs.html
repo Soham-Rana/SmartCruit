@@ -1,0 +1,52 @@
+{% extends 'recruitment/base.html' %}
+{% block title %}My Jobs | SmartCruit{% endblock %}
+{% block content %}
+<div class="container" style="padding-top:30px;">
+  <span class="badge badge-purple">Employer Workspace</span>
+  <h1>My job postings</h1>
+  <p style="color:var(--text-muted);">Only jobs owned by {{ employer.company_name }} appear here.</p>
+  <p style="margin:16px 0;"><a class="btn btn-primary" href="{% url 'employer_job_create' %}">＋ Create job posting</a></p>
+  <div class="card" style="margin-top:20px;overflow-x:auto;">
+    <table style="width:100%;border-collapse:collapse;min-width:760px;">
+      <thead><tr>
+        <th style="text-align:left;padding:12px;">Position</th>
+        <th style="text-align:left;padding:12px;">Category</th>
+        <th style="text-align:left;padding:12px;">Deadline</th>
+        <th style="text-align:left;padding:12px;">Status</th>
+        <th style="text-align:right;padding:12px;">Applications</th>
+        <th style="text-align:right;padding:12px;">Actions</th>
+      </tr></thead>
+      <tbody>
+      {% for job in jobs %}
+        <tr>
+          <td style="padding:12px;">{{ job.job_title }}</td>
+          <td style="padding:12px;">{{ job.category.category_name }}</td>
+          <td style="padding:12px;">{{ job.application_deadline|date:'d M Y' }}</td>
+          <td style="padding:12px;">{{ job.get_status_display }}</td>
+          <td style="padding:12px;text-align:right;">{{ job.applications.count }}</td>
+          <td style="padding:12px;text-align:right;white-space:nowrap;">
+            <a class="btn btn-outline btn-sm" href="{% url 'employer_job_edit' job.job_id %}">Edit</a>
+            {% if job.status == 'OPEN' %}
+              <form method="post" action="{% url 'employer_job_status' job.job_id %}" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="PAUSE"><button class="btn btn-outline btn-sm" type="submit">Pause</button></form>
+              <form method="post" action="{% url 'employer_job_status' job.job_id %}" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="CLOSE"><button class="btn btn-outline btn-sm" type="submit">Close</button></form>
+            {% elif job.status == 'PAUSED' %}
+              <form method="post" action="{% url 'employer_job_status' job.job_id %}" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="RESUME"><button class="btn btn-primary btn-sm" type="submit">Resume</button></form>
+              <form method="post" action="{% url 'employer_job_status' job.job_id %}" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="CLOSE"><button class="btn btn-outline btn-sm" type="submit">Close</button></form>
+            {% elif job.status == 'DRAFT_PREVIEW' %}
+              {% if employer.verification_status == 'APPROVED' %}<form method="post" action="{% url 'employer_job_status' job.job_id %}" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="PUBLISH"><button class="btn btn-primary btn-sm" type="submit">Publish</button></form>{% else %}<span style="color:var(--text-muted);font-size:0.85rem;">Awaiting company verification</span>{% endif %}
+            {% else %}
+              <span style="color:var(--text-muted);font-size:0.85rem;">Closed</span>
+            {% endif %}
+            {% if job.applications.count == 0 %}
+              <form method="post" action="{% url 'employer_job_delete' job.job_id %}" style="display:inline;" onsubmit="return confirm('Delete this job posting permanently? This cannot be undone.');">{% csrf_token %}<button class="btn btn-outline btn-sm" type="submit">Delete</button></form>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6" style="padding:20px;text-align:center;color:var(--text-muted);">No jobs found.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

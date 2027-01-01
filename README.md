@@ -21,6 +21,19 @@
 
 ---
 
+## Employer Portal (new)
+
+SmartCruit now includes an employer workspace with separate company registration and login, organisation verification, an employer dashboard, company-owned job postings, applicant review, and shortlist/reject actions. New employer-created jobs are linked to the employer profile. Existing admin-imported and manually created jobs remain unowned and continue to work as before.
+
+Company accounts begin in **Pending Verification**. Administrators can review and approve, reject, suspend, or return an employer account to pending status from **Admin Portal → Employers**. Pending employers can save job drafts; only approved employers can publish open jobs.
+
+Employer routes:
+- `/employer/register/` and `/employer/login/`
+- `/employer/dashboard/`
+- `/employer/jobs/` and `/employer/jobs/create/`
+- `/employer/applications/`
+
+
 ## 📌 Overview
 
 **SmartCruit** is a Django-based recruitment management platform designed to bring job discovery, candidate intake, eligibility checking, interview coordination and recruitment communication into one organized workflow.

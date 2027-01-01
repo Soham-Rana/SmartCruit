@@ -1,0 +1,284 @@
+
+{% extends 'recruitment/base.html' %}
+
+{% block title %}Applications | SmartCruit{% endblock %}
+
+{% block content %}
+
+<div class="container" style="padding-top:30px;">
+
+    <!-- Employer workspace heading -->
+    <span class="badge badge-purple">Employer Workspace</span>
+
+    <h1>Candidate applications</h1>
+
+    <p style="color:var(--text-muted);">
+        Review candidates who applied to your company's jobs.
+    </p>
+
+
+    <!-- ==================================================
+         APPLICATION STATUS FILTER
+         ================================================== -->
+
+    <form method="get"
+          class="card"
+          style="display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:18px 0;">
+
+        <div class="form-group" style="margin:0;min-width:220px;">
+
+            <label class="form-label">Application status</label>
+
+            <select class="form-control" name="status">
+
+                <option value="">All statuses</option>
+
+                {% for value,label in status_choices %}
+
+                    <option value="{{ value }}"
+                        {% if status_filter == value %}selected{% endif %}>
+                        {{ label }}
+                    </option>
+
+                {% endfor %}
+
+            </select>
+
+        </div>
+
+        <button class="btn btn-outline" type="submit">
+            Filter
+        </button>
+
+    </form>
+
+
+    <!-- ==================================================
+         APPLICATIONS TABLE
+         ================================================== -->
+
+    <div class="card" style="overflow-x:auto;">
+
+        <table style="width:100%;border-collapse:collapse;">
+
+            <thead>
+
+                <tr>
+                    <th style="text-align:left;padding:12px;">Candidate</th>
+                    <th style="text-align:left;padding:12px;">Job</th>
+                    <th style="text-align:left;padding:12px;">Applied</th>
+                    <th style="text-align:left;padding:12px;">Status</th>
+                    <th style="text-align:left;padding:12px;">Decision</th>
+                </tr>
+
+            </thead>
+
+
+            <tbody>
+
+                {% for app in applications %}
+
+                    <tr>
+
+                        <!-- Candidate information -->
+                        <td style="padding:12px;">
+
+                            <strong>{{ app.applicant.name }}</strong>
+
+                            <div style="color:var(--text-muted);font-size:.85rem;">
+                                {{ app.applicant.email }}
+                            </div>
+
+                        </td>
+
+
+                        <!-- Job information -->
+                        <td style="padding:12px;">
+                            {{ app.job.job_title }}
+                        </td>
+
+
+                        <!-- Application date -->
+                        <td style="padding:12px;">
+                            {{ app.applied_at|date:'d M Y' }}
+                        </td>
+
+
+                        <!-- Current application status -->
+                        <td style="padding:12px;">
+
+                            {% if app.application_status == 'SHORTLISTED' %}
+
+                                <span class="badge badge-success">
+                                    Shortlisted
+                                </span>
+
+                            {% elif app.application_status == 'REJECTED' %}
+
+                                <span class="badge badge-danger">
+                                    Rejected
+                                </span>
+
+                            {% elif app.application_status == 'SELECTED' %}
+
+                                <span class="badge badge-success">
+                                    Selected
+                                </span>
+
+                            {% elif app.application_status == 'WITHDRAWN' %}
+
+                                <span class="badge">
+                                    Withdrawn
+                                </span>
+
+                            {% else %}
+
+                                {{ app.get_application_status_display }}
+
+                            {% endif %}
+
+                        </td>
+
+
+                        <!-- ==================================================
+                             DECISION BUTTONS
+                             Display buttons according to current status.
+                             ================================================== -->
+
+                        <td style="padding:12px;">
+
+                            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+
+                                {% if app.application_status == 'APPLIED' %}
+
+                                    <!-- Shortlist button -->
+                                    <form method="post"
+                                          action="{% url 'employer_application_decision' app.application_id %}">
+
+                                        {% csrf_token %}
+
+                                        <input type="hidden"
+                                               name="decision"
+                                               value="SHORTLISTED">
+
+                                        <button class="btn btn-primary btn-sm"
+                                                type="submit">
+
+                                            Shortlist
+
+                                        </button>
+
+                                    </form>
+
+
+                                    <!-- Reject button -->
+                                    <form method="post"
+                                          action="{% url 'employer_application_decision' app.application_id %}">
+
+                                        {% csrf_token %}
+
+                                        <input type="hidden"
+                                               name="decision"
+                                               value="REJECTED">
+
+                                        <button class="btn btn-outline btn-sm"
+                                                type="submit">
+
+                                            Reject
+
+                                        </button>
+
+                                    </form>
+
+
+                                {% elif app.application_status == 'SHORTLISTED' %}
+
+                                    <!-- Already shortlisted: do not show Shortlist again -->
+                                    <span class="badge badge-success">
+                                        Already shortlisted
+                                    </span>
+
+                                    <!-- Employer can still reject a shortlisted candidate -->
+                                    <form method="post"
+                                          action="{% url 'employer_application_decision' app.application_id %}">
+
+                                        {% csrf_token %}
+
+                                        <input type="hidden"
+                                               name="decision"
+                                               value="REJECTED">
+
+                                        <button class="btn btn-outline btn-sm"
+                                                type="submit">
+
+                                            Reject
+
+                                        </button>
+
+                                    </form>
+
+
+                                {% elif app.application_status == 'REJECTED' %}
+
+                                    <!-- Rejected applications cannot be shortlisted again here -->
+                                    <span class="badge badge-danger">
+                                        Application rejected
+                                    </span>
+
+
+                                {% elif app.application_status == 'SELECTED' %}
+
+                                    <!-- Selected applications are final in this interface -->
+                                    <span class="badge badge-success">
+                                        Candidate selected
+                                    </span>
+
+
+                                {% elif app.application_status == 'WITHDRAWN' %}
+
+                                    <!-- Withdrawn applications cannot receive decisions -->
+                                    <span class="badge">
+                                        Application withdrawn
+                                    </span>
+
+
+                                {% else %}
+
+                                    <!-- Other statuses have no decision buttons -->
+                                    <span style="color:var(--text-muted);font-size:.85rem;">
+                                        No action available
+                                    </span>
+
+                                {% endif %}
+
+                            </div>
+
+                        </td>
+
+                    </tr>
+
+                {% empty %}
+
+                    <!-- Displayed when no applications match the selected filter -->
+                    <tr>
+
+                        <td colspan="5"
+                            style="padding:20px;text-align:center;color:var(--text-muted);">
+
+                            No applications match this filter.
+
+                        </td>
+
+                    </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+{% endblock %}

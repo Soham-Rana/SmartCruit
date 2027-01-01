@@ -9,6 +9,18 @@ urlpatterns = [
     path('register/', views.register_view, name='register'),
     path('logout/', views.logout_view, name='logout'),
 
+    # Employer Portal
+    path('employer/register/', views.employer_register, name='employer_register'),
+    path('employer/login/', views.employer_login, name='employer_login'),
+    path('employer/dashboard/', views.employer_dashboard, name='employer_dashboard'),
+    path('employer/jobs/', views.employer_jobs, name='employer_jobs'),
+    path('employer/jobs/create/', views.employer_job_create, name='employer_job_create'),
+    path('employer/jobs/<int:job_id>/edit/', views.employer_job_edit, name='employer_job_edit'),
+    path('employer/jobs/<int:job_id>/status/', views.employer_job_status, name='employer_job_status'),
+    path('employer/jobs/<int:job_id>/delete/', views.employer_job_delete, name='employer_job_delete'),
+    path('employer/applications/', views.employer_applications, name='employer_applications'),
+    path('employer/applications/<int:application_id>/decision/', views.employer_application_decision, name='employer_application_decision'),
+
     # Client / Applicant Portal
     path('client/jobs/', views.client_jobs, name='client_jobs'),
     path('client/apply/<int:job_id>/', views.client_apply, name='client_apply'),
@@ -36,6 +48,10 @@ urlpatterns = [
     path('admin-portal/schedule/auto/',views.admin_auto_schedule,name='admin_auto_schedule'),
     path('admin-portal/schedule/delete/<int:slot_id>/',views.admin_delete_slot,name='admin_delete_slot'),
     path('admin-portal/applicants/<int:applicant_id>/resume/',views.admin_download_resume,name='admin_download_resume'),
+
+    # Admin Employer Verification
+    path('admin-portal/employers/', views.admin_employers, name='admin_employers'),
+    path('admin-portal/employers/<int:employer_id>/decision/', views.admin_employer_decision, name='admin_employer_decision'),
 
     # Admin Consultant Management
     path('admin-portal/consultants/',views.admin_consultants,name='admin_consultants'),
