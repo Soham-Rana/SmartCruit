@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 import requests
 from bs4 import BeautifulSoup
 from pypdf import PdfReader
-
+from .safe_fetch import fetch_public_url    
 
 def parse_deadline(raw_value):
     """Converts common date formats into YYYY-MM-DD, defaulting to +30 days."""
@@ -98,12 +98,13 @@ def extract_from_pdf(uploaded_file):
 
 
 def extract_from_url(url):
-    headers = {'User-Agent': 'Mozilla/5.0 (compatible; RecruitFlowScraper/1.0)'}
-    resp = requests.get(url, headers=headers, timeout=12)
-    resp.raise_for_status()
-    soup = BeautifulSoup(resp.text, 'html.parser')
-    rows = []
+    content, content_type, final_url = fetch_public_url(url)
 
+    if "html" not in content_type.lower():
+        raise ValueError("URL must point to an HTML webpage.")
+
+    soup = BeautifulSoup(content, 'html.parser')
+    rows = []
     # Pattern 1: Our built-in Demo Job Board or standard .job-card elements
     cards = soup.select('.scrape-job-card')
     for card in cards:

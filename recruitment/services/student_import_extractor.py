@@ -9,7 +9,7 @@ import requests
 from bs4 import BeautifulSoup
 from docx import Document
 from pypdf import PdfReader
-
+from .safe_fetch import fetch_public_url
 
 MAX_SOURCE_BYTES = 5 * 1024 * 1024
 MAX_RECORDS = 500
@@ -246,77 +246,45 @@ def _assert_public_http_url(url):
 
 
 def extract_student_url(url):
-    _assert_public_http_url(url)
 
-    response = requests.get(
-        url,
-        headers={
-            "User-Agent": "SmartCruitStudentImporter/1.0"
-        },
-        timeout=(4, 10),
-        allow_redirects=False,
-        stream=True,
-    )
+    content, content_type, final_url = fetch_public_url(url)
 
-    try:
-        response.raise_for_status()
+    content_type = content_type.lower()
 
-        content_type = response.headers.get(
-            "Content-Type", ""
-        ).lower()
-
-        if "html" not in content_type and "text/" not in content_type:
-            raise ValueError(
-                "URL must point to a public HTML webpage."
-            )
-
-        chunks = []
-        total = 0
-
-        for chunk in response.iter_content(65536):
-            total += len(chunk)
-
-            if total > MAX_SOURCE_BYTES:
-                raise ValueError("Webpage exceeds 5 MB.")
-
-            chunks.append(chunk)
-
-        soup = BeautifulSoup(
-            b"".join(chunks),
-            "html.parser"
-        )
-
-        for element in soup(["script", "style", "noscript"]):
-            element.decompose()
-
-        for table in soup.find_all("table"):
-            matrix = [
-                [
-                    cell.get_text(" ", strip=True)
-                    for cell in row.find_all(
-                        ["th", "td"],
-                        recursive=False
-                    )
-                ]
-                for row in table.find_all("tr")
-            ]
-
-            try:
-                records = _rows_from_matrix(matrix)
-
-                if records:
-                    return records
-
-            except ValueError:
-                continue
-
+    if "html" not in content_type and "text/" not in content_type:
         raise ValueError(
-            "No recognizable student table found on webpage."
+            "URL must point to a public HTML webpage."
         )
 
-    finally:
-        response.close()
+    soup = BeautifulSoup(content, "html.parser")
 
+    for element in soup(["script", "style", "noscript"]):
+        element.decompose()
+
+    for table in soup.find_all("table"):
+        matrix = [
+            [
+                cell.get_text(" ", strip=True)
+                for cell in row.find_all(
+                    ["th", "td"],
+                    recursive=False
+                )
+            ]
+            for row in table.find_all("tr")
+        ]
+
+        try:
+            records = _rows_from_matrix(matrix)
+
+            if records:
+                return records
+
+        except ValueError:
+            continue
+
+    raise ValueError(
+        "No recognizable student table found on webpage."
+    )
 
 def extract_student_records(
     source_type,

@@ -71,6 +71,9 @@ import logging
 from django.core.mail import send_mail
 from django.conf import settings
 
+import zipfile
+from io import BytesIO  
+
 ALLOWED_RESUME_EXTS = {'.pdf', '.docx'}
 MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
 
@@ -78,6 +81,7 @@ MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
 # ============================================================
 # COMMON HELPERS
 # ============================================================
+
 
 def validate_resume_file(uploaded_file):
     if not uploaded_file:
@@ -91,7 +95,52 @@ def validate_resume_file(uploaded_file):
     if uploaded_file.size > MAX_RESUME_SIZE_BYTES:
         return False, "Resume is too large. Maximum allowed size is 5 MB."
 
+    if uploaded_file.size == 0:
+        return False, "The uploaded file is empty."
+
+    try:
+        uploaded_file.seek(0)
+        file_data = uploaded_file.read()
+        uploaded_file.seek(0)
+
+        if ext == ".pdf":
+            # Verify the PDF file signature.
+            if not file_data.startswith(b"%PDF-"):
+                return False, "Invalid PDF file."
+
+        elif ext == ".docx":
+            # DOCX files must be valid ZIP archives.
+            with zipfile.ZipFile(BytesIO(file_data)) as docx:
+                names = set(docx.namelist())
+
+                if (
+                    "[Content_Types].xml" not in names
+                    or "word/document.xml" not in names
+                ):
+                    return False, "Invalid DOCX document."
+
+                # Limit archive complexity and decompressed size.
+                if len(names) > 1000:
+                    return False, "DOCX contains too many internal files."
+
+                total_uncompressed = sum(
+                    info.file_size for info in docx.infolist()
+                )
+
+                if total_uncompressed > 20 * 1024 * 1024:
+                    return False, "DOCX expands beyond the allowed size."
+
+                if docx.testzip() is not None:
+                    return False, "DOCX archive is corrupted."
+
+    except (zipfile.BadZipFile, OSError, RuntimeError, ValueError):
+        return False, "The uploaded resume is corrupted or invalid."
+
+    finally:
+        uploaded_file.seek(0)
+
     return True, ""
+
 
 
 def parse_student_academic_data(request):
@@ -1484,6 +1533,25 @@ def admin_dashboard(request):
 # ADMIN CSV EXPORTS
 # ============================================================
 
+def _safe_csv_value(value):
+    """
+    Prevent spreadsheet formula injection in exported CSV files.
+    """
+    if not isinstance(value, str):
+        return value
+
+    dangerous_prefix = ("=", "+", "-", "@", "\t", "\r", "\n")
+
+    check_value = value.lstrip(" \t\r\n\x00\ufeff")
+
+    if (
+        value.startswith(("\t", "\r", "\n"))
+        or check_value.startswith(dangerous_prefix[:4])
+    ):
+        return "'" + value
+
+    return value
+
 @admin_required
 def export_schedule_csv(request):
     response = HttpResponse(content_type='text/csv')
@@ -1521,18 +1589,21 @@ def export_schedule_csv(request):
         app = iv.application
 
         writer.writerow([
-            iv.interview_id,
-            app.applicant.name,
-            app.applicant.email,
-            app.applicant.phone,
-            app.job.job_title,
-            app.job.company_name,
-            app.job.category.category_name,
-            iv.slot.start_time.strftime('%Y-%m-%d %H:%M'),
-            iv.slot.end_time.strftime('%Y-%m-%d %H:%M'),
-            iv.scheduling_mode,
-            iv.interview_status,
-        ])
+                _safe_csv_value(value)
+                for value in [
+                    iv.interview_id,
+                    app.applicant.name,
+                    app.applicant.email,
+                    app.applicant.phone,
+                    app.job.job_title,
+                    app.job.company_name,
+                    app.job.category.category_name,
+                    iv.slot.start_time.strftime('%Y-%m-%d %H:%M'),
+                    iv.slot.end_time.strftime('%Y-%m-%d %H:%M'),
+                    iv.scheduling_mode,
+                    iv.interview_status,
+                ]
+            ])
 
     return response
 
@@ -1567,15 +1638,18 @@ def export_selected_csv(request):
 
     for app in selected_apps:
         writer.writerow([
-            app.application_id,
-            app.applicant.name,
-            app.applicant.email,
-            app.applicant.phone,
-            app.applicant.qualification,
-            app.job.job_title,
-            app.job.company_name,
-            app.job.category.category_name,
-            app.status_updated_at.strftime('%Y-%m-%d %H:%M'),
+            _safe_csv_value(value)
+            for value in [
+                app.application_id,
+                app.applicant.name,
+                app.applicant.email,
+                app.applicant.phone,
+                app.applicant.qualification,
+                app.job.job_title,
+                app.job.company_name,
+                app.job.category.category_name,
+                app.status_updated_at.strftime('%Y-%m-%d %H:%M'),
+            ]
         ])
 
     return response
@@ -3179,6 +3253,18 @@ def admin_applicants(request):
             '-sent_at'
         ).first()
 
+        parsed_data = app.applicant.parsed_resume_data or {}
+        skills = parsed_data.get("skills", [])
+
+        if isinstance(skills, str):
+            skills = [
+                skill.strip()
+                for skill in skills.replace("\n", ",").split(",")
+                if skill.strip()
+            ]
+
+        parsed_data["skills"] = skills
+
         applicant_rows.append({
             'app': app,
             'interview': interview,
@@ -3249,12 +3335,18 @@ def admin_download_resume(request, applicant_id):
         or 'application/octet-stream'
     )
 
-    return FileResponse(
-        file_obj,
-        as_attachment=False,
-        filename=filename,
-        content_type=content_type,
-    )
+    response = FileResponse(
+    file_obj,
+    as_attachment=True,
+    filename=filename,
+    content_type='application/octet-stream',
+)
+
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "private, no-store, max-age=0"
+    response["Pragma"] = "no-cache"
+
+    return response
 
 
 @admin_required
